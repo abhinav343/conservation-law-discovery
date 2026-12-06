@@ -1,0 +1,30 @@
+{
+ "A@0.0": [
+  "angular_momentum"
+ ],
+ "A@0.001": [
+  "angular_momentum"
+ ],
+ "A@0.01": [
+  "angular_momentum",
+  "angular_momentum",
+  "angular_momentum"
+ ],
+ "A@0.03": [
+  "angular_momentum"
+ ],
+ "B@0.0": [
+  "none"
+ ],
+ "B@0.001": [
+  "none"
+ ],
+ "B@0.01": [
+  "none",
+  "none",
+  "none"
+ ],
+ "B@0.03": [
+  "none"
+ ]
+}

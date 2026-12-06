@@ -1,0 +1,4 @@
+[B noise=0.0 seed=0] 214s  best new-orbit rho=3.61e-21 (y / (r * 0.2541423809983231)) + (vx + (y / r))  -> none (best: angular_momentum, R2 -0.127)
+[B noise=0.001 seed=0] 180s  best new-orbit rho=1.44e-05 sqrt(square(((((r - x) / 0.20263265816074422) + (r * vy)) / r) - 1.5797979114609042))  -> none (best: angular_momentum, R2 0.218)
+[B noise=0.01 seed=0] 203s  best new-orbit rho=1.43e-03 sqrt(square(vy - (((x / r) + -0.705093760364909) / 0.2025239286383146)) + 0.02708410571204413)  -> none (best: angular_momentum, R2 -0.024)
+[B noise=0.03 seed=0] 213s  best new-orbit rho=1.30e-02 sqrt(square(((vy / 4.952103415054793) + 0.7546293358859772) - (x / r)))  -> none (best: angular_momentum, R2 -0.052)

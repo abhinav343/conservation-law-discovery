@@ -1,0 +1,12 @@
+[A noise=0.0 seed=0] 168s  best new-orbit rho=2.47e-22 (y * vx) - (vy * x)  -> angular_momentum
+[A noise=0.001 seed=0] 142s  best new-orbit rho=0.00e+00 ((vx * y) - (vy * x)) / sqrt(square((vx * y) - (x * vy)))  -> angular_momentum
+[A noise=0.01 seed=0] 149s  best new-orbit rho=6.22e-07 71.47002700284 / (square(square(square(square(71.47002700284 / square(((x * vy) - 9.591182204962795) - (y * vx)))))) + 13.593565175586106)  -> angular_momentum
+[A noise=0.03 seed=0] 164s  best new-orbit rho=3.18e-06 9.760364518751237 / (square(square(square(square(square((((y * vx) + 9.760364518751237) - (x * vy)) * -0.13387012906585483))))) + 13.535774299383508)  -> angular_momentum
+[B noise=0.0 seed=0] 170s  best new-orbit rho=1.63e-01 (square(vy) + ((251.60653260912042 / (sqrt(square(y)) + 1.918989977854033)) - square(x))) * ((y / 0.34386799610901386) + vx)  -> none (best: energy, R2 -0.106)
+[B noise=0.001 seed=0] 183s  best new-orbit rho=2.20e-02 y - (((y * 13.129879649564499) + vx) * (square(vx * 0.025287413050581506) + ((square(vy) * 0.0006634160073935035) + 0.08211015003320793)))  -> none (best: energy, R2 -0.133)
+[B noise=0.01 seed=0] 170s  best new-orbit rho=9.01e-02 ((x - (vy * 0.2925389909738299)) * (square(vx) + 10.8191561474835)) - vy  -> none (best: angular_momentum, R2 0.009)
+[B noise=0.03 seed=0] 176s  best new-orbit rho=1.00e-01 vy + ((square(vx) + 11.46197519399714) * ((vy * 0.2930212642497183) - x))  -> none (best: angular_momentum, R2 0.015)
+[A noise=0.01 seed=1] 155s  best new-orbit rho=3.53e-05 -348.6969595526656 / ((79.36990834637982 / ((x * vy) - (y * vx))) - ((y * vx) - (x * vy)))  -> angular_momentum
+[A noise=0.01 seed=2] 195s  best new-orbit rho=6.65e-06 square(square(square(square(square(square((((y * vx) - (vy * x)) * -0.04484161496407723) - 0.43360385375368715)) + -0.6753662540319513))))  -> angular_momentum
+[B noise=0.01 seed=1] 181s  best new-orbit rho=2.46e-02 ((square(vy) + 11.73450787852912) * (vx + (y * 4.306154118124549))) + ((vx + vx) * (square(x) + 4.217711009863102))  -> none (best: energy, R2 -0.021)
+[B noise=0.01 seed=2] 182s  best new-orbit rho=2.56e-02 vx - (((y - (vx * -0.06169113136005092)) * ((-9.94551489052997 - square(vx)) - square(vy))) * 0.1011593870678717)  -> none (best: energy, R2 -0.129)
