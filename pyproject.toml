@@ -1,0 +1,18 @@
+[project]
+name = "conslaw"
+version = "0.1.0"
+description = "Rediscovering conservation laws from noisy two-body orbits with symbolic regression"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "sympy>=1.12", "matplotlib>=3.8"]
+
+[project.optional-dependencies]
+search = ["pysr>=1.0"]
+app = ["gradio>=4"]
+dev = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

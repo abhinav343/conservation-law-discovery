@@ -1,0 +1,7 @@
+# hosted demo (reads results/runs.json; the search itself needs pysr + Julia)
+gradio>=4
+numpy>=1.26
+scipy>=1.11
+sympy>=1.12
+matplotlib>=3.8
+-e .

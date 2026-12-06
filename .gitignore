@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+outputs.*
+hall_of_fame*
+*.bkup
+.ipynb_checkpoints/
