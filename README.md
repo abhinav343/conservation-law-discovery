@@ -1,5 +1,7 @@
 # Conservation-law discovery from noisy orbits
 
+**Live demo:** [huggingface.co/spaces/Stephen343/conservation-law-discovery](https://huggingface.co/spaces/Stephen343/conservation-law-discovery) (runs in the browser and reads the stored results in this repository).
+
 Given only noisy snapshots of planets orbiting a Sun-like star (positions and velocities at irregular times), can a
 search over formulas find a quantity that stays constant along each orbit, with no physics supplied? The textbook
 answers are the specific energy `E = (vx² + vy²)/2 − GM/r`, the angular momentum `L = x·vy − y·vx`, and the
