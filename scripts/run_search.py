@@ -7,8 +7,8 @@ Two datasets per noise level:
 Held-out evaluation: new orbits (new initial conditions, seed+1000) and the same orbits at
 later times (second half of each run's time span is never used for fitting).
 
-    python scripts/run_search.py --noise 0 0.001 0.01 0.03 --seeds 0 --stability-noise 0.01 --stability-seeds 0 1 2
-    python scripts/run_search.py --datasets B --stability-seeds --add-r --out results/runs_with_r.json
+    python scripts/run_search.py --noise 0 0.001 0.01 0.03 --seeds 0 --stability-noise 0.01 --stability-seeds 1 2 --niterations 200
+    python scripts/run_search.py --datasets B --noise 0 0.001 0.01 0.03 --stability-seeds --niterations 200 --add-r --out results/runs_with_r.json
 """
 from __future__ import annotations
 
@@ -94,15 +94,40 @@ def evaluate_expr(expr, splits):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--noise", nargs="+", type=float, default=[0.0, 0.001, 0.01, 0.03])
-    ap.add_argument("--datasets", nargs="+", default=["A", "B"])
-    ap.add_argument("--seeds", nargs="+", type=int, default=[0])
-    ap.add_argument("--stability-noise", type=float, default=0.01)
-    ap.add_argument("--stability-seeds", nargs="*", type=int, default=[0, 1, 2])
-    ap.add_argument("--niterations", type=int, default=60)
+    ap = argparse.ArgumentParser(
+        description=(
+            "Search for conserved quantities in noisy two-body orbits with "
+            "PySR, and evaluate them on held-out data (new orbits and later "
+            "times). Two datasets per noise level: A \"generic\" (random "
+            "orbits) and B \"fixed-L\" (every orbit shares the same specific "
+            "angular momentum, so L cannot explain differences between "
+            "orbits). Results are written as JSON."
+        ),
+        epilog=(
+            "Examples:\n"
+            "  python scripts/run_search.py --noise 0 0.001 0.01 0.03 "
+            "--seeds 0 --stability-noise 0.01 --stability-seeds 1 2 --niterations 200\n"
+            "  python scripts/run_search.py --datasets B --noise 0 0.001 0.01 0.03 --stability-seeds --niterations 200 "
+            "--add-r --out results/runs_with_r.json"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument("--noise", nargs="+", type=float, default=[0.0, 0.001, 0.01, 0.03],
+                    help="noise levels to run, as fractions "
+                         "(default: 0 0.001 0.01 0.03)")
+    ap.add_argument("--datasets", nargs="+", default=["A", "B"],
+                    help="datasets to run: A (generic) and/or B (fixed-L) (default: A B)")
+    ap.add_argument("--seeds", nargs="+", type=int, default=[0],
+                    help="random seeds for the main runs (default: 0)")
+    ap.add_argument("--stability-noise", type=float, default=0.01,
+                    help="noise level for the extra stability runs (default: 0.01)")
+    ap.add_argument("--stability-seeds", nargs="*", type=int, default=[0, 1, 2],
+                    help="random seeds for the stability runs; pass with no values to skip them (default: 0 1 2)")
+    ap.add_argument("--niterations", type=int, default=60,
+                    help="PySR iterations per search (default: 60)")
     ap.add_argument("--add-r", action="store_true", help="also give the search r = sqrt(x^2 + y^2) as an input")
-    ap.add_argument("--out", default=str(ROOT / "results/runs.json"))
+    ap.add_argument("--out", default=str(ROOT / "results/runs.json"),
+                    help="path of the JSON results file; existing results are kept and finished jobs skipped (default: results/runs.json)")
     args = ap.parse_args()
 
     jobs = [(d, nz, s) for d in args.datasets for nz in args.noise for s in args.seeds]
