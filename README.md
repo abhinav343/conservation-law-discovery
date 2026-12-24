@@ -173,8 +173,10 @@ results/       runs.json, runs_with_r.json (every candidate with its scores), ru
 * One search budget. Energy might appear with more iterations or a larger node limit; I did not test that.
 * "Given r" is a hint. The next step is to see whether the search can build r itself with a larger budget, or with a
   small library of derived features chosen without knowing the answer.
-* The units check knows GM but not other constants a dataset might fix (like L in dataset B). A better check would
-  infer each fitted constant's units from where it appears.
+* The units check knows GM but not other constants a dataset might fix (like L in dataset B).
+  `dimension_check(equation, infer_constants=True)` infers each fitted constant's units from where it appears, and
+  reports 4.935 as a velocity. It is not used to select formulas, because it is a weak test: it accepts 127 of the 154
+  stored candidates that the default check rejects.
 
 ## Contributing
 
