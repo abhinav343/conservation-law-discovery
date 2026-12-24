@@ -3,7 +3,8 @@
 * to_sympy: PySR equation string -> sympy expression + numpy function of X (x, y, vx, vy, mu).
 * dimension_check: with x, y in length L, velocities in L/T and mu in L^3/T^2, and every
   numeric constant dimensionless, is the expression dimensionally consistent? (Adding a
-  length to a velocity is not.)
+  length to a velocity is not.) With infer_constants=True a fitted constant may carry units instead,
+  and the units it would need are reported.
 * classify: which known invariant (energy or angular momentum), if any, the candidate is a function of.
   Uses a nearest-neighbour fit on one noise-free state from each of 2,000 new orbits, so it accepts any
   function of the invariant (e.g. -2E, L + 75/L). The Runge-Lenz check is in scripts/check_runge_lenz.py.
@@ -11,6 +12,8 @@
   before the dimension check, since with mu fixed the search may write the number instead of the symbol.
 """
 from __future__ import annotations
+
+import ast
 
 import numpy as np
 import sympy as sp
@@ -81,7 +84,79 @@ def _constants_to_mu(expr):
     return expr.xreplace(reps)
 
 
-def dimension_check(equation: str) -> dict:
+def _infer_constant_dims(equation: str) -> dict:
+    """Find units for the fitted constants that make the formula consistent, if there are any.
+
+    Each decimal number gets unknown length and time exponents. Terms of a sum must agree and functions
+    need a plain number, which gives linear equations in those unknowns. This reads the formula as written
+    instead of the expanded one: in 3.1*(x + vx) a single constant would need two units, and multiplying
+    it out would hide that. Integers are part of the formula, not fitted, and stay dimensionless.
+    """
+    constants, equations = [], []  # equations: (length, time) pairs that must both be zero
+
+    def number(node):
+        """Value of an exponent written with numbers only, else None."""
+        if any(isinstance(n, (ast.Name, ast.Call)) for n in ast.walk(node)):
+            return None
+        return sp.nsimplify(ast.unparse(node), rational=True)
+
+    def plus(a, b, factor=1):
+        return (a[0] + factor * b[0], a[1] + factor * b[1])
+
+    def times(a, factor):
+        return (a[0] * factor, a[1] * factor)
+
+    def dims(node):
+        if isinstance(node, ast.Constant):
+            if not isinstance(node.value, float):
+                return (sp.Integer(0), sp.Integer(0))
+            i = len(constants)
+            constants.append((node.value, *sp.symbols(f"L{i} T{i}")))
+            return constants[-1][1:]
+        if isinstance(node, ast.Name):
+            return tuple(map(sp.Integer, (1, 0) if node.id == "r" else DIMS[node.id]))
+        if isinstance(node, ast.UnaryOp):
+            return dims(node.operand)
+        if isinstance(node, ast.BinOp):
+            a = dims(node.left)
+            if isinstance(node.op, ast.Pow) and (power := number(node.right)) is not None:
+                return times(a, power)
+            b = dims(node.right)
+            if isinstance(node.op, (ast.Mult, ast.Div)):
+                return plus(a, b, 1 if isinstance(node.op, ast.Mult) else -1)
+            if isinstance(node.op, ast.Pow):
+                equations.extend([a, b])
+                return (sp.Integer(0), sp.Integer(0))
+            equations.append(plus(a, b, -1))
+            # a sum has the units of either side
+            return a
+        name = node.func.id
+        if name in ("square", "sqrt"):
+            return times(dims(node.args[0]), 2 if name == "square" else sp.Rational(1, 2))
+        equations.extend(dims(a) for a in node.args)
+        return (sp.Integer(0), sp.Integer(0))
+
+    total = dims(ast.parse(equation.strip().replace("^", "**"), mode="eval").body)
+    unknowns = [u for c in constants for u in c[1:]]
+    solutions = sp.linsolve([e for pair in equations for e in pair], unknowns) if unknowns else sp.EmptySet
+    if solutions is sp.EmptySet:
+        return {"consistent": False}
+    # Constants that the formula leaves open, such as an overall factor, are reported as dimensionless.
+    free = dict.fromkeys(unknowns, 0)
+    units = {u: v.subs(free) for u, v in zip(unknowns, next(iter(solutions)))}
+    return {"consistent": True, "length": float(total[0].subs(units)), "time": float(total[1].subs(units)),
+            "constants": [{"value": c, "length": float(units[l]), "time": float(units[t])}
+                          for c, l, t in constants]}
+
+
+def dimension_check(equation: str, infer_constants: bool = False) -> dict:
+    """Is the formula dimensionally consistent, and what are its units?
+
+    By default a fitted constant is dimensionless unless it matches GM. With infer_constants=True a formula
+    that fails that test passes if its constants can carry units that make it consistent, and "constants"
+    lists those units in order of appearance. That is a weaker test: almost any sum with a constant in each
+    term can pass, so use it to read a formula, not to filter a search.
+    """
     # multiply out products so cancelling terms disappear, but never expand powers of sums:
     # a candidate like square(square(square(square(a + b + c)))) would become tens of thousands of terms
     expr = sp.expand(to_sympy(equation)["expr"], multinomial=False)
@@ -90,7 +165,9 @@ def dimension_check(equation: str) -> dict:
         d = _dims(expr)
         return {"consistent": True, "length": d[0], "time": d[1]}
     except _Inconsistent as ex:
-        return {"consistent": False, "where": str(ex)[:80]}
+        failed = {"consistent": False, "where": str(ex)[:80]}
+    inferred = _infer_constant_dims(equation) if infer_constants else failed
+    return inferred if inferred["consistent"] else failed
 
 
 def _reference_states(seed=4242):
