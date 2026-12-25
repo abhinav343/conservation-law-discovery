@@ -132,3 +132,94 @@ def test_knee_edge_cases():
     ]}
     assert knee(inconsistent_run, require_consistent=True) is None
     assert knee(inconsistent_run, require_consistent=False)["equation"] == "L"
+
+
+SATURATED = "1/(((vy - (x/r + 0.6438)/0.20068)**128) + 0.12194)"   # picked in dataset B at 1% noise, given r
+
+
+def _dataset_b(noise):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from run_search import fixed_L_orbits
+    return fixed_L_orbits(noise, seed=1000).X
+
+
+def _saturation(equation, X):
+    from conslaw.invariance import saturation
+    from conslaw.symbolic import to_sympy
+    return saturation(to_sympy(equation)["fn"], X)
+
+
+def test_saturation_separates_squashed_formulas_from_invariants(clean):
+    from conslaw.invariance import saturation
+    for name in ("energy", "angular_momentum"):
+        assert saturation(lambda X, n=name: true_invariants(X)[n], clean.X) < 0.2, name
+    X = _dataset_b(0.01)
+    assert _saturation(SATURATED, X) > 0.7
+    assert _saturation("vy - x/(0.2026*r)", X) < 0.1            # the Runge-Lenz component inside it
+    # one level with a few outliers, and two levels that are both common
+    v = np.zeros(1000)
+    v[:3] = 1.0
+    assert saturation(lambda X: v, np.zeros((1000, 5))) > 0.99
+    v[:500] = 1.0
+    assert saturation(lambda X: v, np.zeros((1000, 5))) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("values, expected", [
+    (np.zeros(4), 1.0),
+    (np.full(4, 8.0), 1.0),
+    (8.0 + 1e-10 * np.arange(4), 1.0),                     # rounding noise is not a spread
+    (np.array([0.0, 1.0, 2.0, 3.0]), 0.25),
+    (np.array([0.0, 1.0, 2.0, 3.0]) * 1e-300, 0.25),       # the scale does not matter
+    (np.array([0.0, 1.0, np.inf, 3.0]), None),
+])
+def test_saturation_edge_cases(values, expected):
+    from conslaw.invariance import saturation
+    assert saturation(lambda X: values, np.zeros((4, 5))) == expected
+
+
+def test_saturation_in_dataset_b():
+    # every orbit has the same L: without noise its range is zero up to rounding, which counts as a constant
+    L, energy = "x*vy - y*vx", "0.5*(vx*vx + vy*vy) - mu/r"
+    X = _dataset_b(0.0)
+    assert np.ptp(true_invariants(X)["angular_momentum"]) < 1e-7
+    assert _saturation(L, X) == 1.0
+    assert _saturation(energy, X) < 0.2
+    # with noise the range of L is only the noise; it is well spread, and the drift is what rejects L
+    noisy = _dataset_b(0.01)
+    assert _saturation(L, noisy) < 0.1
+    assert _saturation(energy, noisy) < 0.1
+
+
+def test_knee_max_saturation():
+    from conslaw.selection import knee
+    X = _dataset_b(0.01)
+    ok = {"consistent": True}
+    front = [("vy - x/0.3988", 5, 0.149), ("vy - x/(0.2026*r)", 7, 1.46e-3), (SATURATED, 20, 1.1e-21)]
+    run = {"candidates": [{"equation": eq, "complexity": c, "loss": loss, "dimensions": ok,
+                           "saturation": _saturation(eq, X)} for eq, c, loss in front]}
+    assert knee(run)["equation"] == SATURATED                      # off by default
+    assert knee(run, max_saturation=0.5)["complexity"] == 7
+
+    # older result files have no saturation, and a value that is not finite has none: both are kept
+    for c in run["candidates"]:
+        c["saturation"] = None
+    assert knee(run, max_saturation=0.5)["equation"] == SATURATED
+    for c in run["candidates"]:
+        del c["saturation"]
+    assert knee(run, max_saturation=0.5)["equation"] == SATURATED
+
+
+def test_stored_runs_change_only_where_a_saturated_formula_was_picked():
+    import json
+    from pathlib import Path
+    from conslaw.selection import knee
+    changed = []
+    for name in ("runs.json", "runs_with_r.json"):
+        for r in json.loads((Path(__file__).resolve().parents[1] / "results" / name).read_text()):
+            assert all("saturation" in c for c in r["candidates"])
+            units = r["dataset"] == "A"
+            if knee(r, units) != knee(r, units, max_saturation=0.5):
+                changed.append((name, r["noise"], knee(r, units, max_saturation=0.5)["complexity"]))
+    assert changed == [("runs_with_r.json", 0.01, 7)]
