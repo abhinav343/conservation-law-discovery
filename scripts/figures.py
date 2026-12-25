@@ -1,6 +1,11 @@
-"""Figures and the results table for the README, from results/runs.json."""
+"""Figures and the results table for the README, from results/runs.json.
+
+    python scripts/figures.py
+    python scripts/figures.py --max-saturation 0.5   # the same, with saturated formulas left out of the selection
+"""
 from __future__ import annotations
 
+import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -23,6 +28,10 @@ OUT.mkdir(exist_ok=True)
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "svg.fonttype": "none",
                      "font.family": "sans-serif", "font.sans-serif": ["DejaVu Sans"], "svg.hashsalt": "conslaw"})
 FLOOR = 1e-7
+_ap = argparse.ArgumentParser(description="Figures and the results table for the README.")
+_ap.add_argument("--max-saturation", type=float, default=None,
+                 help="limit passed to selection.knee; overwrites the same output files (default: no limit)")
+MAX_SAT = _ap.parse_args().max_saturation
 
 
 _RL = ROOT / "results/runge_lenz_check.json"   # written by scripts/check_runge_lenz.py
@@ -33,10 +42,12 @@ def best_physical(run):
     """Dataset A: knee among dimensionally consistent candidates. Dataset B: knee without the units filter
     (selection.knee explains why), identified against the Runge-Lenz vector by check_runge_lenz.py."""
     if run["dataset"] == "B":
-        k = knee(run, require_consistent=False)
+        k = knee(run, require_consistent=False, max_saturation=MAX_SAT)
+        if k is not None and MAX_SAT is not None:   # runge_lenz_check.json holds the choice without a limit
+            return dict(k, matches=rl_label(check(k["equation"], REF_B)))
         rl = RL.get((run.get("inputs", "x y vx vy mu"), run["noise"], run["seed"]))
         return None if k is None else dict(k, matches=rl["identified_as"] if rl else k["matches"])
-    return knee(run)
+    return knee(run, max_saturation=MAX_SAT)
 
 
 # 1. Pareto front: drift on new orbits vs complexity, noise 1%
