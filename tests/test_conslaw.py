@@ -98,42 +98,6 @@ def test_knee_prefers_the_big_drop_over_a_tiny_later_gain():
     assert knee(run)["equation"] == "L"
 
 
-def test_knee_edge_cases():
-    from conslaw.selection import knee
-    ok = {"consistent": True}
-    bad = {"consistent": False}
-
-    # Empty front
-    assert knee({"candidates": []}) is None
-
-    # One-candidate front
-    assert knee({"candidates": [
-        {"equation": "L", "complexity": 7, "loss": 1e-6, "dimensions": ok},
-    ]}) is None
-
-    # Front with a nan loss (and zero loss): skipped, leaving <2 usable candidates
-    assert knee({"candidates": [
-        {"equation": "x", "complexity": 1, "loss": 0.5, "dimensions": ok},
-        {"equation": "bad_nan", "complexity": 3, "loss": float("nan"), "dimensions": ok},
-        {"equation": "bad_zero", "complexity": 5, "loss": 0.0, "dimensions": ok},
-    ]}) is None
-
-    # Front with a nan loss skipped while two usable candidates still yield a knee
-    assert knee({"candidates": [
-        {"equation": "x", "complexity": 1, "loss": 0.6, "dimensions": ok},
-        {"equation": "bad_nan", "complexity": 4, "loss": float("nan"), "dimensions": ok},
-        {"equation": "L", "complexity": 7, "loss": 1e-6, "dimensions": ok},
-    ]})["equation"] == "L"
-
-    # require_consistent=True returns None when no candidate is dimensionally consistent
-    inconsistent_run = {"candidates": [
-        {"equation": "x", "complexity": 1, "loss": 0.6, "dimensions": bad},
-        {"equation": "L", "complexity": 7, "loss": 1e-6, "dimensions": bad},
-    ]}
-    assert knee(inconsistent_run, require_consistent=True) is None
-    assert knee(inconsistent_run, require_consistent=False)["equation"] == "L"
-
-
 SATURATED = "1/(((vy - (x/r + 0.6438)/0.20068)**128) + 0.12194)"   # picked in dataset B at 1% noise, given r
 
 
@@ -223,3 +187,39 @@ def test_stored_runs_change_only_where_a_saturated_formula_was_picked():
             if knee(r, units) != knee(r, units, max_saturation=0.5):
                 changed.append((name, r["noise"], knee(r, units, max_saturation=0.5)["complexity"]))
     assert changed == [("runs_with_r.json", 0.01, 7)]
+
+
+def test_knee_edge_cases():
+    from conslaw.selection import knee
+    ok = {"consistent": True}
+    bad = {"consistent": False}
+
+    # Empty front
+    assert knee({"candidates": []}) is None
+
+    # One-candidate front
+    assert knee({"candidates": [
+        {"equation": "L", "complexity": 7, "loss": 1e-6, "dimensions": ok},
+    ]}) is None
+
+    # Front with a nan loss (and zero loss): skipped, leaving <2 usable candidates
+    assert knee({"candidates": [
+        {"equation": "x", "complexity": 1, "loss": 0.5, "dimensions": ok},
+        {"equation": "bad_nan", "complexity": 3, "loss": float("nan"), "dimensions": ok},
+        {"equation": "bad_zero", "complexity": 5, "loss": 0.0, "dimensions": ok},
+    ]}) is None
+
+    # Front with a nan loss skipped while two usable candidates still yield a knee
+    assert knee({"candidates": [
+        {"equation": "x", "complexity": 1, "loss": 0.6, "dimensions": ok},
+        {"equation": "bad_nan", "complexity": 4, "loss": float("nan"), "dimensions": ok},
+        {"equation": "L", "complexity": 7, "loss": 1e-6, "dimensions": ok},
+    ]})["equation"] == "L"
+
+    # require_consistent=True returns None when no candidate is dimensionally consistent
+    inconsistent_run = {"candidates": [
+        {"equation": "x", "complexity": 1, "loss": 0.6, "dimensions": bad},
+        {"equation": "L", "complexity": 7, "loss": 1e-6, "dimensions": bad},
+    ]}
+    assert knee(inconsistent_run, require_consistent=True) is None
+    assert knee(inconsistent_run, require_consistent=False)["equation"] == "L"
