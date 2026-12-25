@@ -15,6 +15,10 @@ Conserved quantities:
     angular momentum  L = x vy - y vx
     Runge-Lenz vector A = (vy L - mu x/r, -vx L - mu y/r), pointing at pericentre
 (A's length is fixed by E and L, so it adds one new quantity per orbit: its direction.)
+
+Orbits lie in the x-y plane by default. With dim=3 every orbit gets its own randomly tilted plane, and L is a
+vector whose three components are each conserved. Only this module knows 3D so far: the search, the unit
+check and the classifier read 2D states.
 """
 from __future__ import annotations
 
@@ -28,11 +32,15 @@ FOUR_PI2 = 4 * np.pi ** 2
 
 @dataclass
 class OrbitSet:
-    X: np.ndarray        # columns: x, y, vx, vy, mu
+    X: np.ndarray        # columns: x, y, vx, vy, mu, or x, y, z, vx, vy, vz, mu with dim=3
     orbit: np.ndarray    # orbit index of each sample
     t: np.ndarray        # time of each sample (yr)
     period: np.ndarray   # orbital period per orbit (yr)
-    names = ("x", "y", "vx", "vy", "mu")
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Column names of X."""
+        return ("x", "y", "vx", "vy", "mu") if self.X.shape[1] == 5 else ("x", "y", "z", "vx", "vy", "vz", "mu")
 
 
 def _rhs(_, s, mu):
@@ -41,8 +49,29 @@ def _rhs(_, s, mu):
     return [vx, vy, -mu * x / r3, -mu * y / r3]
 
 
+def _rhs_3d(_, s, mu):
+    x, y, z, vx, vy, vz = s
+    r3 = (x * x + y * y + z * z) ** 1.5
+    return [vx, vy, vz, -mu * x / r3, -mu * y / r3, -mu * z / r3]
+
+
+def _random_plane(rng) -> np.ndarray:
+    """Two perpendicular unit vectors (as columns) spanning a random plane. A uniform cos(inclination) makes
+    every direction of the plane's normal equally likely; a uniform inclination would crowd them at the poles."""
+    ci = rng.uniform(-1, 1)
+    si = np.sqrt(1 - ci ** 2)
+    node = rng.uniform(0, 2 * np.pi)
+    return np.array([[np.cos(node), -ci * np.sin(node)], [np.sin(node), ci * np.cos(node)], [0.0, si]])
+
+
 def simulate(n_orbits: int = 40, samples: int = 60, noise: float = 0.0, seed: int = 0,
-             a_range=(0.5, 5.0), e_range=(0.0, 0.8), m_range=(1.0, 1.0), periods: float = 2.0) -> OrbitSet:
+             a_range=(0.5, 5.0), e_range=(0.0, 0.8), m_range=(1.0, 1.0), periods: float = 2.0,
+             dim: int = 2) -> OrbitSet:
+    """Random orbits, observed at random times. dim=3 tilts each orbit's plane at random and integrates the
+    motion in 3D; dim=2 draws the same random numbers as before the option existed, so stored results still
+    match their seeds."""
+    if dim not in (2, 3):
+        raise ValueError(f"dim must be 2 or 3, not {dim!r}")
     rng = np.random.default_rng(seed)
     Xs, ids, ts, Ps = [], [], [], []
     for k in range(n_orbits):
@@ -54,14 +83,18 @@ def simulate(n_orbits: int = 40, samples: int = 60, noise: float = 0.0, seed: in
         rp = a * (1 - e)                       # start at pericentre
         vp = np.sqrt(mu * (1 + e) / rp)
         s0 = [rp * np.cos(w), rp * np.sin(w), -sense * vp * np.sin(w), sense * vp * np.cos(w)]
+        if dim == 3:
+            plane = _random_plane(rng)
+            s0 = np.concatenate([plane @ s0[:2], plane @ s0[2:]])
         P = 2 * np.pi * np.sqrt(a ** 3 / mu)
         t = np.sort(rng.uniform(0, periods * P, samples))
-        sol = solve_ivp(_rhs, (0, t[-1]), s0, t_eval=t, args=(mu,), method="DOP853", rtol=1e-11, atol=1e-12)
+        rhs = _rhs if dim == 2 else _rhs_3d
+        sol = solve_ivp(rhs, (0, t[-1]), s0, t_eval=t, args=(mu,), method="DOP853", rtol=1e-11, atol=1e-12)
         st = sol.y.T
         if noise > 0:
-            rs = np.median(np.hypot(st[:, 0], st[:, 1]))
-            vs = np.median(np.hypot(st[:, 2], st[:, 3]))
-            st = st + rng.normal(0, 1, st.shape) * noise * np.array([rs, rs, vs, vs])
+            rs = np.median(_length(st[:, :dim]))
+            vs = np.median(_length(st[:, dim:]))
+            st = st + rng.normal(0, 1, st.shape) * noise * np.repeat([rs, vs], dim)
         Xs.append(np.column_stack([st, np.full(len(t), mu)]))
         ids.append(np.full(len(t), k))
         ts.append(t / P)                       # time in units of the orbit's own period
@@ -69,6 +102,16 @@ def simulate(n_orbits: int = 40, samples: int = 60, noise: float = 0.0, seed: in
     return OrbitSet(np.vstack(Xs), np.concatenate(ids), np.concatenate(ts), np.array(Ps))
 
 
+def _length(v):
+    return np.hypot(v[:, 0], v[:, 1]) if v.shape[1] == 2 else np.linalg.norm(v, axis=1)
+
+
 def true_invariants(X):
+    """Energy and angular momentum of each state in X. 3D states (7 columns) give one entry per component of L."""
+    if X.shape[1] == 7:
+        r, v, mu = X[:, :3], X[:, 3:6], X[:, 6]
+        L = np.cross(r, v)
+        return {"energy": 0.5 * np.sum(v ** 2, axis=1) - mu / _length(r),
+                "angular_momentum_x": L[:, 0], "angular_momentum_y": L[:, 1], "angular_momentum_z": L[:, 2]}
     x, y, vx, vy, mu = X.T
     return {"energy": 0.5 * (vx ** 2 + vy ** 2) - mu / np.hypot(x, y), "angular_momentum": x * vy - y * vx}
