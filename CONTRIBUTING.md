@@ -11,7 +11,7 @@ git clone https://github.com/<your-username>/conservation-law-discovery
 cd conservation-law-discovery
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev,app]"
-pytest                                              # all 14 tests should pass in under a minute
+pytest                                              # all 41 tests should pass in under a minute
 ```
 
 You do **not** need PySR or Julia for most work. The tests, the Gradio explorer (`python app.py`) and the
