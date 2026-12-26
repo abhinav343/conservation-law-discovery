@@ -172,7 +172,8 @@ results/       runs.json, runs_with_r.json (every candidate with its scores), ru
 
 ## Limitations and next steps
 
-* Two dimensions, one central mass, simulated noise. Real orbital data would add selection effects and correlated errors.
+* Two dimensions, one central mass, simulated noise. `simulate(dim=3)` makes tilted 3D orbits, but the search and the
+  checks still read 2D states. Real orbital data would add selection effects and correlated errors.
 * One search budget. Energy might appear with more iterations or a larger node limit; I did not test that.
 * "Given r" is a hint. The next step is to see whether the search can build r itself with a larger budget, or with a
   small library of derived features chosen without knowing the answer.
