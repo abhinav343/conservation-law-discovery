@@ -132,3 +132,36 @@ def test_knee_edge_cases():
     ]}
     assert knee(inconsistent_run, require_consistent=True) is None
     assert knee(inconsistent_run, require_consistent=False)["equation"] == "L"
+
+
+def _constants(equation):
+    d = dimension_check(equation, infer_constants=True)
+    assert d["consistent"], equation
+    return [(c["value"], c["length"], c["time"]) for c in d["constants"]]
+
+
+def test_fitted_constants_can_carry_units():
+    # dataset B fixes L = 8, so GM/L = 4.935 AU/yr turns up as a fitted number (README, "Limitations")
+    assert not dimension_check("vx + 4.935*y/r")["consistent"]
+    assert _constants("vx + 4.935*y/r") == [(4.935, 1, -1)]
+    assert _constants("vx + y/(0.2026*r)") == [(0.2026, -1, 1)]
+    assert _constants("square(x*vy - y*vx + 9.59)") == [(9.59, 2, -1)]
+    assert _constants("vx*vx + sqrt(2.5)*vy/x") == [(2.5, 4, -2)]
+    d = dimension_check("vx + 4.935*y/r", infer_constants=True)
+    assert (d["length"], d["time"]) == (1, -1)
+
+
+@pytest.mark.parametrize("equation", [
+    "x + vx",                      # no constant that could absorb the difference
+    "3.1*(x + vx)",                # one constant cannot have two units
+    "square(x + vx + 2.5)",
+    "2*x + vx",                    # an integer is part of the formula, not a fitted constant
+    "2.5*x + vx + y",
+])
+def test_inferred_units_do_not_excuse_inconsistent_formulas(equation):
+    assert not dimension_check(equation, infer_constants=True)["consistent"]
+
+
+def test_inferring_units_changes_nothing_for_consistent_formulas():
+    for equation in ("x*vy - y*vx", "0.5*(vx*vx + vy*vy) - 39.48/sqrt(x*x + y*y)", "(x + vx) - vx"):
+        assert dimension_check(equation, infer_constants=True) == dimension_check(equation)
