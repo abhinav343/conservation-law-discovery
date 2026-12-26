@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from conslaw.baselines import PolynomialInvariant  # noqa: E402
-from conslaw.invariance import drift_ratio, julia_loss  # noqa: E402
+from conslaw.invariance import drift_ratio, julia_loss, saturation  # noqa: E402
 from conslaw.io import save_runs  # noqa: E402
 from conslaw.simulate import FOUR_PI2, simulate, true_invariants  # noqa: E402
 from conslaw.symbolic import classify, dimension_check, to_sympy  # noqa: E402
@@ -156,6 +156,7 @@ def main():
             cl = classify(row["equation"])
             cands.append({"equation": row["equation"], "complexity": int(row["complexity"]),
                           "loss": float(row["loss"]), **{f"rho_{k}": v for k, v in sc.items()},
+                          "saturation": saturation(to_sympy(row["equation"])["fn"], held.X),
                           "matches": cl, "dimensions": dimension_check(row["equation"])})
         poly = PolynomialInvariant().fit(Xfit, ofit)
         poly_scores = {k: drift_ratio(poly, X, o) for k, (X, o) in splits.items()}

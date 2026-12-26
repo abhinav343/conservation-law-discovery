@@ -42,6 +42,28 @@ def drift_ratio(f_fn, X: np.ndarray, orbit: np.ndarray, perm=None) -> float:
     return float(within / len(f) / tot)
 
 
+def saturation(f_fn, X: np.ndarray, bins: int = 100) -> float | None:
+    """How far f squashes its values onto a few levels: 1 for a constant, near 0 for well-spread values.
+
+    The range of f is cut into 100 equal bins. The result is the chance that two random samples fall in the
+    same bin, so a formula with two equally common levels gives 0.5. Near-constant formulas with a few
+    outliers and step functions both score high; comparing percentiles with the range misses the steps.
+    A power such as y^4 also scores high (0.6), because most of its values lie close to zero.
+
+    Pass states from many orbits together: along one orbit a true invariant is constant, and only the spread
+    between orbits tells it apart from a saturated formula. A range that is zero up to rounding counts as a
+    constant and gives 1. That includes L on noise-free dataset B, where every orbit has the same L. Returns
+    None when f is not finite everywhere."""
+    with np.errstate(all="ignore"):
+        f = np.asarray(f_fn(X), dtype=float)
+    if f.shape != (len(X),) or not np.all(np.isfinite(f)):
+        return None
+    if np.ptp(f) <= 1e-8 * np.abs(f).max():
+        return 1.0
+    p = np.histogram(f / np.abs(f).max(), bins)[0] / len(f)
+    return float(np.sum(p ** 2))
+
+
 def _round(v, sig=8):
     """Round to `sig` significant digits so rounding noise does not create fake rank differences."""
     with np.errstate(all="ignore"):

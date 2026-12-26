@@ -138,6 +138,8 @@ What the results say:
   `1/((vy − (x/r + 0.644)/0.2007)^128 + 0.12)`: a Runge–Lenz component pushed through a function that squashes almost
   every value to the same constant. Its "drift on later times" of 1e-17 measures that squashing, not conservation. A
   selection rule that penalises such saturation would fix this run. I report the rule as it was set before the run.
+  `knee(run, max_saturation=0.5)` is such a rule, added afterwards and off by default: with it, this run selects the
+  seven-node Runge–Lenz component `x/(0.2024·r) − vy`, and the other 15 selections stay the same.
 
 ## Try it
 
@@ -154,6 +156,7 @@ pip install -e ".[search]"
 python scripts/run_search.py --noise 0 0.001 0.01 0.03 --seeds 0 --stability-noise 0.01 --stability-seeds 1 2 --niterations 200
 python scripts/run_search.py --datasets B --noise 0 0.001 0.01 0.03 --stability-seeds --niterations 200 --add-r --out results/runs_with_r.json
 python scripts/relabel.py               # identification labels with the current classifier
+python scripts/add_saturation.py        # how far each stored candidate squashes its values (new runs have it already)
 python scripts/check_runge_lenz.py      # dataset B candidates against the Runge-Lenz vector
 python scripts/figures.py               # figures/ and results/table.md
 ```
@@ -163,7 +166,7 @@ python scripts/figures.py               # figures/ and results/table.md
 ```
 src/conslaw/   simulate.py (orbits), invariance.py (drift score, Python and Julia), symbolic.py (parsing, units,
                identification), selection.py (knee of the Pareto front), baselines.py (polynomial invariant)
-scripts/       run_search.py, relabel.py, check_runge_lenz.py, figures.py
+scripts/       run_search.py, relabel.py, add_saturation.py, check_runge_lenz.py, figures.py
 results/       runs.json, runs_with_r.json (every candidate with its scores), runge_lenz_check.json, table.md, logs
 ```
 
