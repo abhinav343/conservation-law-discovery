@@ -180,7 +180,7 @@ results/       runs.json, runs_with_r.json (every candidate with its scores), ru
   small library of derived features chosen without knowing the answer.
 * The units check knows GM but not other constants a dataset might fix (like L in dataset B).
   `dimension_check(equation, infer_constants=True)` infers each fitted constant's units from where it appears, and
-  reports 4.935 as a velocity. It is not used to select formulas, because it is a weak test: it accepts 127 of the 154
+  reports 4.935 as a velocity. It is not used to select formulas, because it is a weak test: it accepts 127 of the 153
   stored candidates that the default check rejects.
 
 ## Contributing

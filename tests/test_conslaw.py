@@ -232,16 +232,38 @@ def test_dimension_check_gm_and_inverse_multiples(factor):
         assert (outside["length"], outside["time"]) == (0, 0)
 
 
+@pytest.mark.parametrize("equation, expected", [
+    ("sqrt(square(x)) + y", (1, 0)),
+    ("sqrt(square(x*vy - y*vx))", (2, -1)),
+])
+def test_absolute_value_preserves_units(equation, expected):
+    result = dimension_check(equation)
+    assert result["consistent"]
+    assert (result["length"], result["time"]) == expected
+
+
+def test_absolute_value_cannot_add_length_to_velocity():
+    assert not dimension_check("sqrt(square(x)) + vx")["consistent"]
+
+
 def test_dimension_check_preserves_saved_verdicts():
     import json
     from pathlib import Path
 
+    changes = []
     for name in ("runs.json", "runs_with_r.json"):
         runs = json.loads((Path(__file__).resolve().parents[1] / "results" / name).read_text())
         for run in runs:
             for candidate in run["candidates"]:
                 eq = candidate["equation"]
-                assert dimension_check(eq)["consistent"] == candidate["dimensions"]["consistent"], (name, eq)
+                saved = candidate["dimensions"]["consistent"]
+                current = dimension_check(eq)["consistent"]
+                if current != saved:
+                    changes.append((name, run["dataset"], run["noise"], eq, saved, current))
+
+    # The sign of angular momentum is dimensionless. The stored check rejected its denominator.
+    sign = "((vx * y) - (vy * x)) / sqrt(square((vx * y) - (x * vy)))"
+    assert changes == [("runs.json", "A", 0.001, sign, False, True)]
 
 
 def test_dimension_check_does_not_expand_nested_powers():
