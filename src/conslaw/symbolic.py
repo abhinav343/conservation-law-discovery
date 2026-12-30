@@ -64,6 +64,8 @@ def _dims(e):
             return (0, 0)
         dl, dt = _dims(base)
         return (dl * float(ex), dt * float(ex))
+    if e.func is sp.Abs:
+        return _dims(e.args[0])
     # any other function (exp, log, ...) needs a dimensionless argument
     for a in e.args:
         if _dims(a) != (0, 0):
