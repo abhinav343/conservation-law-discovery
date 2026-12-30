@@ -25,6 +25,30 @@ def test_make_dispatches_known_datasets(monkeypatch):
     assert run_search.make("B", 0.01, 3) == ("B", 0.01, 3)
 
 
+class Equations:
+    def iterrows(self):
+        yield 0, {"equation": "x * vy - y * vx", "complexity": 7, "loss": 0.1}
+
+
+def test_creates_output_directory_before_search(tmp_path, monkeypatch):
+    path = tmp_path / "new" / "nested" / "runs.json"
+    assert not path.parent.exists()
+
+    def fake_pysr(X, orbit, seed, niterations, add_r=False):
+        assert path.parent.is_dir()
+        return Equations()
+
+    monkeypatch.setattr(run_search, "run_pysr", fake_pysr)
+    monkeypatch.setattr(run_search, "N_ORBITS", 5)
+    monkeypatch.setattr(sys, "argv", ["run_search.py", "--datasets", "A", "--noise", "0",
+                                     "--stability-seeds", "--out", str(path)])
+    run_search.main()
+
+    saved = json.loads(path.read_text())
+    assert len(saved) == 1
+    assert saved[0]["dataset"] == "A"
+
+
 @pytest.mark.parametrize("old_inputs", [None, "x y vx vy mu", "x y vx vy mu r"])
 def test_resume_distinguishes_input_configurations(tmp_path, monkeypatch, capsys, old_inputs):
     path = tmp_path / "runs.json"
@@ -34,10 +58,6 @@ def test_resume_distinguishes_input_configurations(tmp_path, monkeypatch, capsys
     path.write_text(json.dumps([existing]))
 
     calls = []
-
-    class Equations:
-        def iterrows(self):
-            yield 0, {"equation": "x * vy - y * vx", "complexity": 7, "loss": 0.1}
 
     def fake_pysr(X, orbit, seed, niterations, add_r=False):
         calls.append(add_r)

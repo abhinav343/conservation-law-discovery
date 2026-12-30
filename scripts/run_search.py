@@ -131,14 +131,15 @@ def main():
     ap.add_argument("--niterations", type=int, default=60,
                     help="PySR iterations per search (default: 60)")
     ap.add_argument("--add-r", action="store_true", help="also give the search r = sqrt(x^2 + y^2) as an input")
-    ap.add_argument("--out", default=str(ROOT / "results/runs.json"),
+    ap.add_argument("--out", type=Path, default=ROOT / "results/runs.json",
                     help="path of the JSON results file; existing results are kept and finished jobs skipped (default: results/runs.json)")
     args = ap.parse_args()
 
     jobs = [(d, nz, s) for d in args.datasets for nz in args.noise for s in args.seeds]
     jobs += [(d, args.stability_noise, s) for d in args.datasets for s in args.stability_seeds
              if (d, args.stability_noise, s) not in jobs]
-    results = json.loads(Path(args.out).read_text()) if Path(args.out).exists() else []
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    results = json.loads(args.out.read_text()) if args.out.exists() else []
     raw_inputs = "x y vx vy mu"
     inputs = raw_inputs + (" r" if args.add_r else "")
     # The original stored runs predate the inputs field and used raw coordinates.
