@@ -1,7 +1,7 @@
 """Search for conserved quantities in noisy two-body orbits with PySR, and evaluate them on held-out data.
 
 Two datasets per noise level:
-  A  "generic"   - random orbits (masses, sizes, eccentricities, senses)
+  A  "generic"   - random orbits (sizes, eccentricities, senses), all with the same central mass
   B  "fixed-L"   - every orbit has the same specific angular momentum and sense, so L cannot
                     explain differences between orbits and the search has to find something else.
 Held-out evaluation: new orbits (new initial conditions, seed+1000) and the same orbits at
