@@ -51,24 +51,29 @@ def show(dataset, noise):
         d = fixed_L_orbits(noise, 777, n=4)
     else:
         d = simulate(n_orbits=4, samples=80, noise=noise, seed=777)
-    fig, ax = plt.subplots(figsize=(6.5, 3.6))
-    if best is not None:
-        fn = to_sympy(best["equation"])["fn"]
-        v = fn(d.X)
-        for k in range(4):
-            m = d.orbit == k
-            ax.plot(d.t[m], v[m], ".-", ms=3, lw=0.8, label=f"orbit {k + 1}")
-        ax.set_title(f"{best['equation']}", loc="left", fontsize=9)
-    ax.set_xlabel("time (orbital periods)")
-    ax.set_ylabel("candidate value")
-    ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    txt = (f"**Selected candidate (knee of the Pareto front):** `{best['equation']}`  \n"
-           f"identified as: **{best['matches']}**; drift on new orbits {best['rho_new_orbits']:.2e} "
-           f"(true energy {run['true_invariants']['energy']['new_orbits']:.2e}, "
-           f"true angular momentum {run['true_invariants']['angular_momentum']['new_orbits']:.2e}); "
-           f"polynomial baseline {run['polynomial']['rho_new_orbits']:.2e}" if best else "No valid candidate.")
-    return txt, fig, table
+    fig = plt.figure(figsize=(6.5, 3.6))
+    try:
+        ax = fig.subplots()
+        if best is not None:
+            fn = to_sympy(best["equation"])["fn"]
+            v = fn(d.X)
+            for k in range(4):
+                m = d.orbit == k
+                ax.plot(d.t[m], v[m], ".-", ms=3, lw=0.8, label=f"orbit {k + 1}")
+            ax.set_title(f"{best['equation']}", loc="left", fontsize=9)
+        ax.set_xlabel("time (orbital periods)")
+        ax.set_ylabel("candidate value")
+        ax.legend(frameon=False, fontsize=8)
+        fig.tight_layout()
+        txt = (f"**Selected candidate (knee of the Pareto front):** `{best['equation']}`  \n"
+               f"identified as: **{best['matches']}**; drift on new orbits {best['rho_new_orbits']:.2e} "
+               f"(true energy {run['true_invariants']['energy']['new_orbits']:.2e}, "
+               f"true angular momentum {run['true_invariants']['angular_momentum']['new_orbits']:.2e}); "
+               f"polynomial baseline {run['polynomial']['rho_new_orbits']:.2e}" if best else "No valid candidate.")
+        return txt, fig, table
+    finally:
+        # The returned Figure can still be drawn; remove only its pyplot manager.
+        plt.close(fig)
 
 
 with gr.Blocks(title="Conservation-law discovery") as demo:
