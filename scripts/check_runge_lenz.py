@@ -81,8 +81,11 @@ def main():
             out.append(row)
             for tag in ("knee", "lowest_fit_loss"):
                 c = row[tag]
-                print(f"{row['inputs']:16s} noise={row['noise']:<6g} seed={row['seed']} {tag:15s} drift(new) "
-                      f"{c['rho_new_orbits']:.1e}  R2 RL {c.get('r2_runge_lenz', float('nan')):.3f} "
+                start = f"{row['inputs']:16s} noise={row['noise']:<6g} seed={row['seed']} {tag:15s}"
+                if c is None:
+                    print(f"{start} no formula selected")
+                    continue
+                print(f"{start} drift(new) {c['rho_new_orbits']:.1e}  R2 RL {c.get('r2_runge_lenz', float('nan')):.3f} "
                       f"-> {c['identified_as']:18s} {c['equation'][:80]}")
     save_runs(ROOT / "results/runge_lenz_check.json", out)
 

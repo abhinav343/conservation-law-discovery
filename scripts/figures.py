@@ -142,12 +142,16 @@ fig.tight_layout()
 fig.savefig(FIGURES / "noise_sweep.svg")
 
 # 3. markdown table
+def drift(b, key):
+    return f"{b[key]:.1e}" if b else "-"
+
+
 rows = []
 for r in sorted(RUNS, key=lambda r: (r["dataset"], r["noise"], r["seed"])) + sorted(RUNS_R, key=lambda r: r["noise"]):
     b = best_physical(r)
     label = r["dataset"] + (" + r" if r.get("inputs", "").endswith(" r") else "")
     rows.append(f"| {label} | {r['noise']:g} | {r['seed']} | `{b['equation'] if b else '-'}` | {b['complexity'] if b else '-'} | "
-                f"{b['matches'] if b else '-'} | {b['rho_new_orbits']:.1e} | {b['rho_later_times']:.1e} | "
+                f"{b['matches'] if b else '-'} | {drift(b, 'rho_new_orbits')} | {drift(b, 'rho_later_times')} | "
                 f"{r['polynomial']['rho_new_orbits']:.1e} | {r['seconds']:.0f} |")
 table = ("| data | noise | seed | selected candidate (knee of the front) | complexity | identified as | drift (new orbits) | "
          "drift (later times) | polynomial drift | search s |\n|---|---|---|---|---|---|---|---|---|---|\n" + "\n".join(rows))
