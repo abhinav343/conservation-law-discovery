@@ -148,15 +148,19 @@ def _length(v):
 
 
 def true_invariants(X):
-    """Energy and angular momentum of each state in X, plus the Runge-Lenz vector in 2D.
+    """Energy, angular momentum and the Runge-Lenz vector of each state in X.
 
-    In 2D, L is the signed component normal to the plane. In 3D we return all three components of L.
+    In 2D, L is the signed component normal to the plane and A lies in the plane.
+    In 3D we return all three components of L and A = v x L - mu r/|r|.
     """
     if X.shape[1] == 7:
         r, v, mu = X[:, :3], X[:, 3:6], X[:, 6]
         L = np.cross(r, v)
-        return {"energy": 0.5 * np.sum(v ** 2, axis=1) - mu / _length(r),
-                "angular_momentum_x": L[:, 0], "angular_momentum_y": L[:, 1], "angular_momentum_z": L[:, 2]}
+        mu_over_r = mu / _length(r)
+        A = np.cross(v, L) - mu_over_r[:, None] * r
+        return {"energy": 0.5 * np.sum(v ** 2, axis=1) - mu_over_r,
+                "angular_momentum_x": L[:, 0], "angular_momentum_y": L[:, 1], "angular_momentum_z": L[:, 2],
+                "runge_lenz_x": A[:, 0], "runge_lenz_y": A[:, 1], "runge_lenz_z": A[:, 2]}
     x, y, vx, vy, mu = X.T
     r = np.hypot(x, y)
     L = x * vy - y * vx

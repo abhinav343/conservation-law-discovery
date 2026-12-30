@@ -30,19 +30,31 @@ def test_runge_lenz_points_toward_perihelion():
     inv = true_invariants(np.array([[1., 0., 0., 0.5, 1.], [0., 2., -1., 0., 3.]]))
     np.testing.assert_allclose(inv["runge_lenz_x"], [-0.75, 0.])
     np.testing.assert_allclose(inv["runge_lenz_y"], [0., -1.])
+    assert "runge_lenz_z" not in inv
 
 
-def test_3d_simulator_conserves_energy_and_every_component_of_angular_momentum():
+def test_3d_runge_lenz_components():
+    # L = (2, 1, -2), v x L = (-1, 4, 1), and mu r/|r| = (4, 8, 8).
+    inv = true_invariants(np.array([[1., 2., 2., 1., 0., 1., 12.]]))
+    np.testing.assert_allclose([inv[f"runge_lenz_{c}"][0] for c in "xyz"], [-5., -4., -7.])
+
+
+def test_3d_simulator_conserves_all_invariants():
     d = simulate(n_orbits=20, samples=40, noise=0.0, seed=3, dim=3)
     assert d.names == ("x", "y", "z", "vx", "vy", "vz", "mu")
     assert d.X.shape == (20 * 40, 7)
     inv = true_invariants(d.X)
-    assert list(inv) == ["energy", "angular_momentum_x", "angular_momentum_y", "angular_momentum_z"]
+    assert list(inv) == ["energy", "angular_momentum_x", "angular_momentum_y", "angular_momentum_z",
+                         "runge_lenz_x", "runge_lenz_y", "runge_lenz_z"]
     for name, v in inv.items():
         for k in np.unique(d.orbit):
             assert np.ptp(v[d.orbit == k]) < 1e-7, name
         assert np.ptp(v) > 1, name                          # differs between orbits, so conservation says something
         assert drift_ratio(lambda X, n=name: true_invariants(X)[n], d.X, d.orbit) < 1e-4, name
+
+    L2 = sum(inv[f"angular_momentum_{c}"] ** 2 for c in "xyz")
+    A2 = sum(inv[f"runge_lenz_{c}"] ** 2 for c in "xyz")
+    np.testing.assert_allclose(A2, d.X[:, 6] ** 2 + 2 * inv["energy"] * L2)
 
 
 def test_3d_orbits_are_tilted_in_every_direction():
