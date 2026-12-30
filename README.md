@@ -146,7 +146,7 @@ What the results say:
 
 ```bash
 pip install -e ".[dev,app]"
-pytest                                  # 41 tests: simulator, score, loopholes, units, identification, selection
+pytest                                  # tests: simulator, score, loopholes, units, identification, selection
 python app.py                           # Gradio explorer of the stored results; no Julia needed
 ```
 
