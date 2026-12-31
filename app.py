@@ -14,12 +14,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from conslaw.simulate import simulate  # noqa: E402
-import sys  # noqa: E402
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
-from run_search import fixed_L_orbits  # noqa: E402
 from conslaw.selection import knee  # noqa: E402
+from conslaw.simulate import fixed_L_orbits, simulate  # noqa: E402
 from conslaw.symbolic import to_sympy  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent

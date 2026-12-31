@@ -26,50 +26,17 @@ sys.path.insert(0, str(ROOT / "src"))
 from conslaw.baselines import PolynomialInvariant  # noqa: E402
 from conslaw.invariance import drift_ratio, julia_loss, saturation  # noqa: E402
 from conslaw.io import save_runs  # noqa: E402
-from conslaw.simulate import FOUR_PI2, simulate, true_invariants, validate_noise  # noqa: E402
+from conslaw.simulate import fixed_L_orbits, simulate, true_invariants  # noqa: E402
 from conslaw.symbolic import classify, dimension_check, to_sympy  # noqa: E402
 
 N_ORBITS, SAMPLES = 40, 60
-
-
-def fixed_L_orbits(noise, seed, n=N_ORBITS, L0=8.0):
-    """Orbits sharing specific angular momentum L0 (AU^2/yr), all prograde: energy varies through eccentricity."""
-    validate_noise(noise)
-    rng = np.random.default_rng(seed + 500)
-    from conslaw.simulate import OrbitSet, _rhs  # noqa: F401
-    from scipy.integrate import solve_ivp
-    Xs, ids, ts = [], [], []
-    k = 0
-    while k < n:
-        mu = FOUR_PI2
-        e = rng.uniform(0.0, 0.8)
-        p = L0 ** 2 / mu              # semi-latus rectum
-        rp = p / (1 + e)
-        vp = L0 / rp
-        a = p / (1 - e ** 2)
-        w = rng.uniform(0, 2 * np.pi)
-        s0 = [rp * np.cos(w), rp * np.sin(w), -vp * np.sin(w), vp * np.cos(w)]
-        P = 2 * np.pi * np.sqrt(a ** 3 / mu)
-        t = np.sort(rng.uniform(0, 2 * P, SAMPLES))
-        sol = solve_ivp(_rhs, (0, t[-1]), s0, t_eval=t, args=(mu,), method="DOP853", rtol=1e-11, atol=1e-12)
-        st = sol.y.T
-        if noise > 0:
-            rs = np.median(np.hypot(st[:, 0], st[:, 1]))
-            vs = np.median(np.hypot(st[:, 2], st[:, 3]))
-            st = st + rng.normal(0, 1, st.shape) * noise * np.array([rs, rs, vs, vs])
-        Xs.append(np.column_stack([st, np.full(len(t), mu)]))
-        ids.append(np.full(len(t), k))
-        ts.append(t / P)
-        k += 1
-    from conslaw.simulate import OrbitSet as OS
-    return OS(np.vstack(Xs), np.concatenate(ids), np.concatenate(ts), np.zeros(n))
 
 
 def make(dataset, noise, seed):
     if dataset == "A":
         return simulate(N_ORBITS, SAMPLES, noise, seed)
     if dataset == "B":
-        return fixed_L_orbits(noise, seed)
+        return fixed_L_orbits(noise, seed, n=N_ORBITS, samples=SAMPLES)
     raise ValueError(f"unknown dataset {dataset!r}: expected 'A' or 'B'")
 
 

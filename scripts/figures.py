@@ -21,6 +21,7 @@ import sys  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from conslaw.selection import knee  # noqa: E402
+from conslaw.simulate import fixed_L_orbits  # noqa: E402
 RUNS = json.loads((ROOT / "results/runs.json").read_text())
 _R = ROOT / "results/runs_with_r.json"
 RUNS_R = json.loads(_R.read_text()) if _R.exists() else []   # dataset B, search also given r = sqrt(x^2 + y^2)
@@ -59,7 +60,7 @@ def best_physical(run):
 
 # 1. Pareto front: drift on new orbits vs complexity, noise 1%
 sys.path.insert(0, str(ROOT / "scripts"))
-from check_runge_lenz import check, fixed_L_orbits, label as rl_label  # noqa: E402
+from check_runge_lenz import check, label as rl_label  # noqa: E402
 _d = fixed_L_orbits(0.0, 4242, n=2000)
 REF_B = _d.X[np.unique(_d.orbit, return_index=True)[1]]
 panels = [("A: generic orbits", RUNS, "A"), ("B: equal L", RUNS, "B"), ("B: equal L, search also given r", RUNS_R, "B")]
