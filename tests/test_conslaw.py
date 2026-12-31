@@ -1,9 +1,10 @@
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from conslaw.baselines import PolynomialInvariant, poly_features
 from conslaw.invariance import drift_ratio, julia_loss
-from conslaw.simulate import simulate, true_invariants
+from conslaw.simulate import FOUR_PI2, _rhs, simulate, true_invariants
 from conslaw.symbolic import classify, dimension_check, to_sympy
 
 
@@ -87,6 +88,64 @@ def test_2d_output_is_unchanged_by_the_3d_option():
     d = simulate(n_orbits=3, samples=2, noise=0.01, seed=0)
     assert d.names == ("x", "y", "vx", "vy", "mu")
     assert d.X[[0, 5], :4] == pytest.approx(np.array(OLD_2D), rel=1e-6)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_zero_precession_changes_nothing(dim):
+    a = simulate(n_orbits=3, samples=5, noise=0.01, seed=1, dim=dim)
+    b = simulate(n_orbits=3, samples=5, noise=0.01, seed=1, dim=dim, precession=0.0)
+    assert np.array_equal(a.X, b.X) and np.array_equal(a.t, b.t)
+    for name, v in true_invariants(a.X).items():
+        assert np.array_equal(v, true_invariants(a.X, precession=0.0)[name]), name
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_precession_keeps_angular_momentum_and_the_matching_energy(dim):
+    d = simulate(n_orbits=20, samples=40, noise=0.0, seed=3, dim=dim, precession=1e-4)
+    for name in true_invariants(d.X):
+        if name.startswith("runge_lenz"):        # not conserved here, see the next test
+            continue
+        assert drift_ratio(lambda X, n=name: true_invariants(X, precession=1e-4)[n], d.X, d.orbit) < 1e-15, name
+    # without the extra term the energy is not conserved
+    assert drift_ratio(lambda X: true_invariants(X)["energy"], d.X, d.orbit) > 1e-10
+
+
+def test_runge_lenz_drift_grows_with_the_precession():
+    drift = []
+    for k in (0.0, 1e-6, 1e-5, 1e-4):
+        d = simulate(n_orbits=20, samples=40, noise=0.0, seed=3, precession=k)
+        drift.append(drift_ratio(lambda X: true_invariants(X)["runge_lenz_x"], d.X, d.orbit))
+    assert drift[0] < 1e-15
+    assert all(b > 30 * a for a, b in zip(drift, drift[1:]))    # a small turn grows with k, its square with k^2
+
+
+def test_ellipse_turns_by_the_angle_of_the_formula():
+    k, a, e, mu = 1e-5, 1.0, 0.5, FOUR_PI2
+    rp = a * (1 - e)
+    at_pericentre = lambda _, s, *args: s[0] * s[2] + s[1] * s[3]    # noqa: E731
+    at_pericentre.direction = 1
+    s0 = [rp, 0, 0, np.sqrt(mu * (1 + e) / rp)]
+    sol = solve_ivp(_rhs, (0.3, 6), s0, args=(mu, k), method="DOP853", rtol=1e-12, atol=1e-13, events=at_pericentre)
+    turn = np.diff([np.arctan2(s[1], s[0]) for s in sol.y_events[0]])
+    assert len(turn) >= 3
+    assert turn == pytest.approx(6 * np.pi * k / (a * (1 - e ** 2)) ** 2, rel=1e-3)
+
+
+@pytest.mark.parametrize("k", [-1e-6, float("nan"), float("inf")])
+def test_simulate_rejects_a_precession_that_is_no_strength(k):
+    with pytest.raises(ValueError, match="zero or a positive number"):
+        simulate(n_orbits=1, samples=2, precession=k)
+
+
+# the limits of k / p^2, found by integrating orbits: a wide ellipse can take a little more than a circle
+@pytest.mark.parametrize("e, below, above", [(0.0, 0.0773, 0.0774), (0.8, 0.0831, 0.0832)])
+def test_simulate_rejects_orbits_that_fall_into_the_centre(e, below, above):
+    p = 1 - e ** 2
+    orbit = dict(n_orbits=1, samples=40, a_range=(1, 1), e_range=(e, e))
+    r = np.hypot(*simulate(**orbit, precession=below * p ** 2).X[:, :2].T)
+    assert r.min() > 0.1 * p
+    with pytest.raises(ValueError, match="would fall into the centre"):
+        simulate(**orbit, precession=above * p ** 2)
 
 
 @pytest.mark.parametrize("dim", [1, 4, "3"])
