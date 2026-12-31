@@ -3,7 +3,7 @@ import pytest
 
 from conslaw.baselines import PolynomialInvariant, poly_features
 from conslaw.invariance import drift_ratio, julia_loss
-from conslaw.simulate import simulate, true_invariants
+from conslaw.simulate import fixed_L_orbits, simulate, true_invariants
 from conslaw.symbolic import classify, dimension_check, to_sympy
 
 
@@ -299,10 +299,6 @@ SATURATED = "1/(((vy - (x/r + 0.6438)/0.20068)**128) + 0.12194)"   # picked in d
 
 
 def _dataset_b(noise):
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-    from run_search import fixed_L_orbits
     return fixed_L_orbits(noise, seed=1000).X
 
 
