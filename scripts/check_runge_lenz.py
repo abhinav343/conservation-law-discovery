@@ -22,13 +22,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "scripts"))
 
 from conslaw.io import save_runs  # noqa: E402
 from conslaw.selection import knee  # noqa: E402
-from conslaw.simulate import true_invariants  # noqa: E402
+from conslaw.simulate import fixed_L_orbits, true_invariants  # noqa: E402
 from conslaw.symbolic import _knn_r2, to_sympy  # noqa: E402
-from run_search import fixed_L_orbits  # noqa: E402
 
 THRESHOLD = 0.995
 
