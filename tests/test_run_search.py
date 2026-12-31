@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from conslaw.simulate import simulate
+from conslaw.simulate import fixed_L_orbits, simulate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -19,10 +19,19 @@ def test_make_rejects_unknown_dataset(dataset):
 
 def test_make_dispatches_known_datasets(monkeypatch):
     monkeypatch.setattr(run_search, "simulate", lambda n, samples, noise, seed: ("A", n, samples, noise, seed))
-    monkeypatch.setattr(run_search, "fixed_L_orbits", lambda noise, seed: ("B", noise, seed))
+    monkeypatch.setattr(run_search, "fixed_L_orbits", lambda noise, seed, n, samples: ("B", n, samples, noise, seed))
 
     assert run_search.make("A", 0.01, 3) == ("A", run_search.N_ORBITS, run_search.SAMPLES, 0.01, 3)
-    assert run_search.make("B", 0.01, 3) == ("B", 0.01, 3)
+    assert run_search.make("B", 0.01, 3) == ("B", run_search.N_ORBITS, run_search.SAMPLES, 0.01, 3)
+
+
+def test_dataset_sizes_follow_the_constants(monkeypatch):
+    monkeypatch.setattr(run_search, "N_ORBITS", 3)
+    monkeypatch.setattr(run_search, "SAMPLES", 7)
+    for dataset in ("A", "B"):
+        data = run_search.make(dataset, 0.0, 0)
+        assert data.X.shape == (21, 5)
+        assert len(data.period) == 3
 
 
 class Equations:
@@ -104,10 +113,10 @@ def test_invalid_noise_is_reported(dataset, noise):
         if dataset == "A":
             simulate(n_orbits=1, noise=noise)
         else:
-            run_search.fixed_L_orbits(noise, seed=0, n=1)
+            fixed_L_orbits(noise, seed=0, n=1)
     assert str(noise) in str(error.value)
 
 
 def test_zero_noise_is_valid_for_both_datasets():
     assert simulate(n_orbits=1, noise=0).X.size > 0
-    assert run_search.fixed_L_orbits(0, seed=0, n=1).X.size > 0
+    assert fixed_L_orbits(0, seed=0, n=1).X.size > 0
