@@ -342,6 +342,7 @@ def test_dimension_check_does_not_expand_nested_powers():
     eq = "square(square(square(square(square((x * vy) - (y * vx) + 9.59 + vx + y)))))"
     assert dimension_check(eq)["consistent"] is False
 
+
 def test_knee_prefers_the_big_drop_over_a_tiny_later_gain():
     from conslaw.selection import knee
     ok = {"consistent": True}
