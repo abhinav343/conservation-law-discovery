@@ -143,6 +143,38 @@ def simulate(n_orbits: int = 40, samples: int = 60, noise: float = 0.0, seed: in
     return OrbitSet(np.vstack(Xs), np.concatenate(ids), np.concatenate(ts), np.array(Ps))
 
 
+def fixed_L_orbits(noise: float, seed: int, n: int = 40, L0: float = 8.0, samples: int = 60) -> OrbitSet:
+    """2D orbits sharing specific angular momentum L0 (AU^2/yr), all prograde: energy varies through eccentricity.
+
+    This is dataset B of the search. L cannot explain differences between these orbits, so the search has to find
+    something else. The random numbers are drawn in a fixed order, because the stored results refer to their seeds.
+    period is not filled in (all zeros)."""
+    validate_noise(noise)
+    rng = np.random.default_rng(seed + 500)
+    Xs, ids, ts = [], [], []
+    for k in range(n):
+        mu = FOUR_PI2
+        e = rng.uniform(0.0, 0.8)
+        p = L0 ** 2 / mu              # semi-latus rectum
+        rp = p / (1 + e)
+        vp = L0 / rp
+        a = p / (1 - e ** 2)
+        w = rng.uniform(0, 2 * np.pi)
+        s0 = [rp * np.cos(w), rp * np.sin(w), -vp * np.sin(w), vp * np.cos(w)]
+        P = 2 * np.pi * np.sqrt(a ** 3 / mu)
+        t = np.sort(rng.uniform(0, 2 * P, samples))
+        sol = solve_ivp(_rhs, (0, t[-1]), s0, t_eval=t, args=(mu,), method="DOP853", rtol=1e-11, atol=1e-12)
+        st = sol.y.T
+        if noise > 0:
+            rs = np.median(np.hypot(st[:, 0], st[:, 1]))
+            vs = np.median(np.hypot(st[:, 2], st[:, 3]))
+            st = st + rng.normal(0, 1, st.shape) * noise * np.array([rs, rs, vs, vs])
+        Xs.append(np.column_stack([st, np.full(len(t), mu)]))
+        ids.append(np.full(len(t), k))
+        ts.append(t / P)
+    return OrbitSet(np.vstack(Xs), np.concatenate(ids), np.concatenate(ts), np.zeros(n))
+
+
 def _length(v):
     return np.hypot(v[:, 0], v[:, 1]) if v.shape[1] == 2 else np.linalg.norm(v, axis=1)
 
