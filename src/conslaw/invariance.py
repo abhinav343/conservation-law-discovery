@@ -21,16 +21,7 @@ import numpy as np
 STATE = [0, 1, 2, 3]  # x, y, vx, vy columns; column 4 is mu (fixed)
 
 
-def shuffle_perm(n: int, seed: int = 12345) -> np.ndarray:
-    return np.random.default_rng(seed).permutation(n)
-
-
-def _ranks(v):
-    from scipy.stats import rankdata
-    return rankdata(v, method="average")
-
-
-def drift_ratio(f_fn, X: np.ndarray, orbit: np.ndarray, perm=None) -> float:
+def drift_ratio(f_fn, X: np.ndarray, orbit: np.ndarray) -> float:
     with np.errstate(all="ignore"):
         f = np.asarray(f_fn(X), dtype=float)
     if f.shape != (len(X),) or not np.all(np.isfinite(f)):
@@ -64,14 +55,6 @@ def saturation(f_fn, X: np.ndarray, bins: int = 100) -> float | None:
     return float(np.sum(p ** 2))
 
 
-def _round(v, sig=8):
-    """Round to `sig` significant digits so rounding noise does not create fake rank differences."""
-    with np.errstate(all="ignore"):
-        mag = np.where(v == 0, 0, np.floor(np.log10(np.abs(v))))
-        q = 10.0 ** (mag - sig + 1)
-        return np.where(v == 0, 0.0, np.round(v / q) * q)
-
-
 JULIA_LOSS_TEMPLATE = """
 function invariance_loss(tree, dataset::Dataset{T,L}, options)::L where {T,L}
     f, ok = eval_tree_array(tree, dataset.X, options)
@@ -97,6 +80,6 @@ end
 """
 
 
-def julia_loss(perm=None) -> str:
+def julia_loss() -> str:
     """The same score as a PySR objective. Orbit ids are passed to PySR as the target y."""
     return JULIA_LOSS_TEMPLATE
