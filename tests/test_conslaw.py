@@ -2,10 +2,10 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from conslaw.baselines import PolynomialInvariant
+from conslaw.baselines import PolynomialInvariant, poly_features
 from conslaw.invariance import drift_ratio, julia_loss
 from conslaw.simulate import FOUR_PI2, _rhs, simulate, true_invariants
-from conslaw.symbolic import classify, dimension_check
+from conslaw.symbolic import classify, dimension_check, to_sympy
 
 
 @pytest.fixture(scope="module")
@@ -22,21 +22,40 @@ def test_simulator_conserves_energy_and_angular_momentum(clean):
 
 
 def test_true_invariants_score_near_zero(clean):
-    for name in ("energy", "angular_momentum"):
-        assert drift_ratio(lambda X, n=name: true_invariants(X)[n], clean.X, clean.orbit) < 1e-4
+    for name in ("energy", "angular_momentum", "runge_lenz_x", "runge_lenz_y"):
+        assert drift_ratio(lambda X, n=name: true_invariants(X)[n], clean.X, clean.orbit) < 1e-4, name
 
 
-def test_3d_simulator_conserves_energy_and_every_component_of_angular_momentum():
+def test_runge_lenz_points_toward_perihelion():
+    # Drift alone cannot distinguish a component from its negative or a swapped pair.
+    inv = true_invariants(np.array([[1., 0., 0., 0.5, 1.], [0., 2., -1., 0., 3.]]))
+    np.testing.assert_allclose(inv["runge_lenz_x"], [-0.75, 0.])
+    np.testing.assert_allclose(inv["runge_lenz_y"], [0., -1.])
+    assert "runge_lenz_z" not in inv
+
+
+def test_3d_runge_lenz_components():
+    # L = (2, 1, -2), v x L = (-1, 4, 1), and mu r/|r| = (4, 8, 8).
+    inv = true_invariants(np.array([[1., 2., 2., 1., 0., 1., 12.]]))
+    np.testing.assert_allclose([inv[f"runge_lenz_{c}"][0] for c in "xyz"], [-5., -4., -7.])
+
+
+def test_3d_simulator_conserves_all_invariants():
     d = simulate(n_orbits=20, samples=40, noise=0.0, seed=3, dim=3)
     assert d.names == ("x", "y", "z", "vx", "vy", "vz", "mu")
     assert d.X.shape == (20 * 40, 7)
     inv = true_invariants(d.X)
-    assert list(inv) == ["energy", "angular_momentum_x", "angular_momentum_y", "angular_momentum_z"]
+    assert list(inv) == ["energy", "angular_momentum_x", "angular_momentum_y", "angular_momentum_z",
+                         "runge_lenz_x", "runge_lenz_y", "runge_lenz_z"]
     for name, v in inv.items():
         for k in np.unique(d.orbit):
             assert np.ptp(v[d.orbit == k]) < 1e-7, name
         assert np.ptp(v) > 1, name                          # differs between orbits, so conservation says something
         assert drift_ratio(lambda X, n=name: true_invariants(X)[n], d.X, d.orbit) < 1e-4, name
+
+    L2 = sum(inv[f"angular_momentum_{c}"] ** 2 for c in "xyz")
+    A2 = sum(inv[f"runge_lenz_{c}"] ** 2 for c in "xyz")
+    np.testing.assert_allclose(A2, d.X[:, 6] ** 2 + 2 * inv["energy"] * L2)
 
 
 def test_3d_orbits_are_tilted_in_every_direction():
@@ -71,11 +90,6 @@ def test_2d_output_is_unchanged_by_the_3d_option():
     assert d.X[[0, 5], :4] == pytest.approx(np.array(OLD_2D), rel=1e-6)
 
 
-def _runge_lenz_x(X):
-    x, y, vx, vy, mu = X.T
-    return vy * (x * vy - y * vx) - mu * x / np.hypot(x, y)
-
-
 @pytest.mark.parametrize("dim", [2, 3])
 def test_zero_precession_changes_nothing(dim):
     a = simulate(n_orbits=3, samples=5, noise=0.01, seed=1, dim=dim)
@@ -89,6 +103,8 @@ def test_zero_precession_changes_nothing(dim):
 def test_precession_keeps_angular_momentum_and_the_matching_energy(dim):
     d = simulate(n_orbits=20, samples=40, noise=0.0, seed=3, dim=dim, precession=1e-4)
     for name in true_invariants(d.X):
+        if name.startswith("runge_lenz"):        # not conserved here, see the next test
+            continue
         assert drift_ratio(lambda X, n=name: true_invariants(X, precession=1e-4)[n], d.X, d.orbit) < 1e-15, name
     # without the extra term the energy is not conserved
     assert drift_ratio(lambda X: true_invariants(X)["energy"], d.X, d.orbit) > 1e-10
@@ -98,7 +114,7 @@ def test_runge_lenz_drift_grows_with_the_precession():
     drift = []
     for k in (0.0, 1e-6, 1e-5, 1e-4):
         d = simulate(n_orbits=20, samples=40, noise=0.0, seed=3, precession=k)
-        drift.append(drift_ratio(_runge_lenz_x, d.X, d.orbit))
+        drift.append(drift_ratio(lambda X: true_invariants(X)["runge_lenz_x"], d.X, d.orbit))
     assert drift[0] < 1e-15
     assert all(b > 30 * a for a, b in zip(drift, drift[1:]))    # a small turn grows with k, its square with k^2
 
@@ -155,10 +171,73 @@ def test_non_invariants_score_high(clean, f):
     assert drift_ratio(f, clean.X, clean.orbit) > 0.3
 
 
+def test_poly_features_preserve_2d_columns_with_or_without_mu(clean):
+    features, names = poly_features(clean.X, degree=2)
+    without_mu, names_without_mu = poly_features(clean.X[:, :4], degree=2)
+    assert names == names_without_mu
+    np.testing.assert_array_equal(features, without_mu)
+    np.testing.assert_allclose(features[:, names.index("x*vy")], clean.X[:, 0] * clean.X[:, 3])
+
+
+@pytest.mark.parametrize("evaluate", [
+    poly_features,
+    lambda X: PolynomialInvariant().fit(X, np.zeros(len(X), dtype=int)),
+])
+def test_polynomial_baseline_rejects_3d_states(evaluate):
+    d = simulate(n_orbits=2, samples=3, seed=3, dim=3)
+    with pytest.raises(ValueError, match="only 2D states"):
+        evaluate(d.X)
+
+
+def test_fitted_polynomial_rejects_3d_states(clean):
+    p = PolynomialInvariant().fit(clean.X, clean.orbit)
+    d = simulate(n_orbits=2, samples=3, seed=3, dim=3)
+    with pytest.raises(ValueError, match="only 2D states"):
+        p(d.X)
+
+
+def test_symbolic_function_preserves_2d_angular_momentum(clean):
+    values = to_sympy("x*vy - y*vx")["fn"](clean.X)
+    np.testing.assert_allclose(values, true_invariants(clean.X)["angular_momentum"])
+    assert drift_ratio(to_sympy("x*vy - y*vx")["fn"], clean.X, clean.orbit) < 1e-4
+
+
+@pytest.mark.parametrize("equation", ["x*vy - y*vx", "1.0"])
+def test_symbolic_functions_reject_3d_states(equation):
+    d = simulate(n_orbits=2, samples=3, seed=3, dim=3)
+    with pytest.raises(ValueError, match="only 2D states"):
+        to_sympy(equation)["fn"](d.X)
+
+
+@pytest.mark.parametrize("shape", [(5,), (2, 3), (2, 6), (2, 5, 1)])
+def test_2d_evaluators_reject_malformed_state_arrays(shape):
+    X = np.zeros(shape)
+    for evaluate in (poly_features, to_sympy("x")["fn"]):
+        with pytest.raises(ValueError, match="only 2D states"):
+            evaluate(X)
+
+
 def test_polynomial_baseline_finds_angular_momentum(clean):
     p = PolynomialInvariant().fit(clean.X, clean.orbit)
     assert drift_ratio(p, clean.X, clean.orbit) < 1e-3
     assert classify_poly(p) == "angular_momentum"
+
+
+def test_polynomial_describe_shows_angular_momentum_terms(clean):
+    p = PolynomialInvariant().fit(clean.X, clean.orbit)
+
+    def terms(top):
+        parsed = []
+        for term in p.describe(top=top).split(" + "):
+            coefficient, name = term.split("*", 1)
+            parsed.append((float(coefficient), name))
+        return parsed
+
+    largest = terms(2)
+    assert {name for _, name in largest} == {"x*vy", "y*vx"}
+    assert largest[0][0] * largest[1][0] < 0        # opposite signs, as in x*vy - y*vx
+    assert len(terms(1)) == 1                       # top limits the number of terms
+    assert terms(1)[0][1] in {"x*vy", "y*vx"}
 
 
 def classify_poly(p):
@@ -174,6 +253,16 @@ def test_symbolic_helpers():
     assert classify("0.5*(vx*vx + vy*vy) - 39.478/sqrt(x*x + y*y)") == "energy"
     assert dimension_check("x*vy - y*vx")["consistent"]
     assert not dimension_check("x + vx")["consistent"]
+
+
+def test_classify_invalid_and_energy_times_angular_momentum():
+    # a constant has no variance, so it cannot be told apart from anything
+    assert classify("1.0") == "invalid"
+    # E * L, written out in x, y, vx and vy with GM = 39.478: determined by
+    # the pair (E, L) together, but by neither one alone
+    energy = "0.5*(vx*vx + vy*vy) - 39.478/sqrt(x*x + y*y)"
+    assert classify(f"({energy})*(x*vy - y*vx)") == \
+        "function of energy and angular momentum"
 
 
 def test_julia_loss_matches_python_definition():
@@ -194,11 +283,64 @@ def test_derived_r_input_is_expanded():
     assert dimension_check("square(vx) + square(vy) - 78.957/r")["consistent"]
 
 
+@pytest.mark.parametrize("equation, expected", [
+    ("2.0*(square(vx)+square(vy)) - 157.91/sqrt(square(x)+square(y))", (2, -2)),
+    ("0.012665*(square(vx)+square(vy)) - 1/sqrt(square(x)+square(y))", (-1, 0)),
+])
+def test_dimension_check_scaled_energy(equation, expected):
+    result = dimension_check(equation)
+    assert result["consistent"]
+    assert (result["length"], result["time"]) == expected
+
+
+@pytest.mark.parametrize("factor", [-4, -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2, 4])
+def test_dimension_check_gm_and_inverse_multiples(factor):
+    gm = 4 * np.pi ** 2
+    for value, expected in ((factor * gm, (3, -2)), (factor / gm, (-3, 2))):
+        result = dimension_check(str(value))
+        assert (result["length"], result["time"]) == expected
+        outside = dimension_check(str(value * 1.021))
+        assert (outside["length"], outside["time"]) == (0, 0)
+
+
+@pytest.mark.parametrize("equation, expected", [
+    ("sqrt(square(x)) + y", (1, 0)),
+    ("sqrt(square(x*vy - y*vx))", (2, -1)),
+])
+def test_absolute_value_preserves_units(equation, expected):
+    result = dimension_check(equation)
+    assert result["consistent"]
+    assert (result["length"], result["time"]) == expected
+
+
+def test_absolute_value_cannot_add_length_to_velocity():
+    assert not dimension_check("sqrt(square(x)) + vx")["consistent"]
+
+
+def test_dimension_check_preserves_saved_verdicts():
+    import json
+    from pathlib import Path
+
+    changes = []
+    for name in ("runs.json", "runs_with_r.json"):
+        runs = json.loads((Path(__file__).resolve().parents[1] / "results" / name).read_text())
+        for run in runs:
+            for candidate in run["candidates"]:
+                eq = candidate["equation"]
+                saved = candidate["dimensions"]["consistent"]
+                current = dimension_check(eq)["consistent"]
+                if current != saved:
+                    changes.append((name, run["dataset"], run["noise"], eq, saved, current))
+
+    # The sign of angular momentum is dimensionless. The stored check rejected its denominator.
+    sign = "((vx * y) - (vy * x)) / sqrt(square((vx * y) - (x * vy)))"
+    assert changes == [("runs.json", "A", 0.001, sign, False, True)]
+
+
 def test_dimension_check_does_not_expand_nested_powers():
     # fully expanding this has tens of thousands of terms and once ran a search out of memory
     eq = "square(square(square(square(square((x * vy) - (y * vx) + 9.59 + vx + y)))))"
     assert dimension_check(eq)["consistent"] is False
-
 
 def test_knee_prefers_the_big_drop_over_a_tiny_later_gain():
     from conslaw.selection import knee
@@ -369,3 +511,16 @@ def test_inferred_units_do_not_excuse_inconsistent_formulas(equation):
 def test_inferring_units_changes_nothing_for_consistent_formulas():
     for equation in ("x*vy - y*vx", "0.5*(vx*vx + vy*vy) - 39.48/sqrt(x*x + y*y)", "(x + vx) - vx"):
         assert dimension_check(equation, infer_constants=True) == dimension_check(equation)
+
+
+@pytest.mark.parametrize("equation", ["x**y", "exp(x)"])
+def test_dimension_check_rejects_dimensional_exponents_and_arguments(equation):
+    assert not dimension_check(equation)["consistent"]
+
+
+@pytest.mark.parametrize("equation", ["exp(x/y)", "(vx/vy)**(x/y)"])
+def test_dimension_check_accepts_dimensionless_exponents_and_arguments(equation):
+    result = dimension_check(equation)
+    assert result["consistent"]
+    assert (result["length"], result["time"]) == (0, 0)
+    

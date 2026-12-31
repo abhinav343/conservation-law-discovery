@@ -1,7 +1,7 @@
 """Search for conserved quantities in noisy two-body orbits with PySR, and evaluate them on held-out data.
 
 Two datasets per noise level:
-  A  "generic"   - random orbits (masses, sizes, eccentricities, senses)
+  A  "generic"   - random orbits (sizes, eccentricities, senses), all with the same central mass
   B  "fixed-L"   - every orbit has the same specific angular momentum and sense, so L cannot
                     explain differences between orbits and the search has to find something else.
 Held-out evaluation: new orbits (new initial conditions, seed+1000) and the same orbits at
@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from conslaw.baselines import PolynomialInvariant  # noqa: E402
 from conslaw.invariance import drift_ratio, julia_loss, saturation  # noqa: E402
 from conslaw.io import save_runs  # noqa: E402
-from conslaw.simulate import FOUR_PI2, simulate, true_invariants  # noqa: E402
+from conslaw.simulate import FOUR_PI2, simulate, true_invariants, validate_noise  # noqa: E402
 from conslaw.symbolic import classify, dimension_check, to_sympy  # noqa: E402
 
 N_ORBITS, SAMPLES = 40, 60
@@ -34,6 +34,7 @@ N_ORBITS, SAMPLES = 40, 60
 
 def fixed_L_orbits(noise, seed, n=N_ORBITS, L0=8.0):
     """Orbits sharing specific angular momentum L0 (AU^2/yr), all prograde: energy varies through eccentricity."""
+    validate_noise(noise)
     rng = np.random.default_rng(seed + 500)
     from conslaw.simulate import OrbitSet, _rhs  # noqa: F401
     from scipy.integrate import solve_ivp
@@ -130,14 +131,15 @@ def main():
     ap.add_argument("--niterations", type=int, default=60,
                     help="PySR iterations per search (default: 60)")
     ap.add_argument("--add-r", action="store_true", help="also give the search r = sqrt(x^2 + y^2) as an input")
-    ap.add_argument("--out", default=str(ROOT / "results/runs.json"),
+    ap.add_argument("--out", type=Path, default=ROOT / "results/runs.json",
                     help="path of the JSON results file; existing results are kept and finished jobs skipped (default: results/runs.json)")
     args = ap.parse_args()
 
     jobs = [(d, nz, s) for d in args.datasets for nz in args.noise for s in args.seeds]
     jobs += [(d, args.stability_noise, s) for d in args.datasets for s in args.stability_seeds
              if (d, args.stability_noise, s) not in jobs]
-    results = json.loads(Path(args.out).read_text()) if Path(args.out).exists() else []
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    results = json.loads(args.out.read_text()) if args.out.exists() else []
     raw_inputs = "x y vx vy mu"
     inputs = raw_inputs + (" r" if args.add_r else "")
     # The original stored runs predate the inputs field and used raw coordinates.

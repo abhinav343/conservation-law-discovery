@@ -26,31 +26,21 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from conslaw.io import save_runs  # noqa: E402
 from conslaw.selection import knee  # noqa: E402
+from conslaw.simulate import true_invariants  # noqa: E402
 from conslaw.symbolic import _knn_r2, to_sympy  # noqa: E402
 from run_search import fixed_L_orbits  # noqa: E402
 
 THRESHOLD = 0.995
 
 
-def runge_lenz(X):
-    x, y, vx, vy, mu = X.T
-    L = x * vy - y * vx
-    r = np.hypot(x, y)
-    return vy * L - mu * x / r, -vx * L - mu * y / r
-
-
-def energy(X):
-    x, y, vx, vy, mu = X.T
-    return 0.5 * (vx ** 2 + vy ** 2) - mu / np.hypot(x, y)
-
-
 def check(equation, X):
     v = to_sympy(equation)["fn"](X)
     if not np.all(np.isfinite(v)) or np.std(v) == 0:
         return None
-    Ax, Ay = runge_lenz(X)
-    return {"r2_runge_lenz": float(_knn_r2(v, np.column_stack([Ax, Ay]))),
-            "r2_energy": float(_knn_r2(v, energy(X)[:, None]))}
+    inv = true_invariants(X)
+    A = np.column_stack([inv["runge_lenz_x"], inv["runge_lenz_y"]])
+    return {"r2_runge_lenz": float(_knn_r2(v, A)),
+            "r2_energy": float(_knn_r2(v, inv["energy"][:, None]))}
 
 
 def label(res):
@@ -91,8 +81,11 @@ def main():
             out.append(row)
             for tag in ("knee", "lowest_fit_loss"):
                 c = row[tag]
-                print(f"{row['inputs']:16s} noise={row['noise']:<6g} seed={row['seed']} {tag:15s} drift(new) "
-                      f"{c['rho_new_orbits']:.1e}  R2 RL {c.get('r2_runge_lenz', float('nan')):.3f} "
+                start = f"{row['inputs']:16s} noise={row['noise']:<6g} seed={row['seed']} {tag:15s}"
+                if c is None:
+                    print(f"{start} no formula selected")
+                    continue
+                print(f"{start} drift(new) {c['rho_new_orbits']:.1e}  R2 RL {c.get('r2_runge_lenz', float('nan')):.3f} "
                       f"-> {c['identified_as']:18s} {c['equation'][:80]}")
     save_runs(ROOT / "results/runge_lenz_check.json", out)
 

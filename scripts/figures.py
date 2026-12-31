@@ -1,7 +1,8 @@
 """Figures and the results table for the README, from results/runs.json.
 
     python scripts/figures.py
-    python scripts/figures.py --max-saturation 0.5   # the same, with saturated formulas left out of the selection
+    python scripts/figures.py --max-saturation 0.5 --out-dir /tmp/trial   # leave saturated formulas out of the
+                                                                          # selection, keep the README files
 """
 from __future__ import annotations
 
@@ -23,15 +24,21 @@ from conslaw.selection import knee  # noqa: E402
 RUNS = json.loads((ROOT / "results/runs.json").read_text())
 _R = ROOT / "results/runs_with_r.json"
 RUNS_R = json.loads(_R.read_text()) if _R.exists() else []   # dataset B, search also given r = sqrt(x^2 + y^2)
-OUT = ROOT / "figures"
-OUT.mkdir(exist_ok=True)
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "svg.fonttype": "none",
                      "font.family": "sans-serif", "font.sans-serif": ["DejaVu Sans"], "svg.hashsalt": "conslaw"})
 FLOOR = 1e-7
 _ap = argparse.ArgumentParser(description="Figures and the results table for the README.")
 _ap.add_argument("--max-saturation", type=float, default=None,
-                 help="limit passed to selection.knee; overwrites the same output files (default: no limit)")
-MAX_SAT = _ap.parse_args().max_saturation
+                 help="limit passed to selection.knee; overwrites the README files unless --out-dir is given "
+                      "(default: no limit)")
+_ap.add_argument("--out-dir", type=Path, default=None,
+                 help="write the figures, table.md and stability.json to this folder, created if needed "
+                      "(default: figures/ and results/)")
+_args = _ap.parse_args()
+MAX_SAT = _args.max_saturation
+FIGURES = _args.out_dir or ROOT / "figures"
+TABLES = _args.out_dir or ROOT / "results"
+FIGURES.mkdir(parents=True, exist_ok=True)
 
 
 _RL = ROOT / "results/runge_lenz_check.json"   # written by scripts/check_runge_lenz.py
@@ -98,7 +105,7 @@ axes[0].set_ylabel("Drift ratio on new orbits")
 fig.suptitle("Pareto fronts at 1% noise (lower = more conserved; grey = fails the units check)", x=0.01, ha="left",
              fontsize=10)
 fig.tight_layout()
-fig.savefig(OUT / "pareto_noise1pct.svg")
+fig.savefig(FIGURES / "pareto_noise1pct.svg")
 
 # 2. noise sweep
 fig, ax = plt.subplots(figsize=(10.5, 4.0))
@@ -132,22 +139,26 @@ ax.set_ylabel("Drift ratio on new orbits")
 ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0))
 ax.set_title("How noise limits recovery", loc="left")
 fig.tight_layout()
-fig.savefig(OUT / "noise_sweep.svg")
+fig.savefig(FIGURES / "noise_sweep.svg")
 
 # 3. markdown table
+def drift(b, key):
+    return f"{b[key]:.1e}" if b else "-"
+
+
 rows = []
 for r in sorted(RUNS, key=lambda r: (r["dataset"], r["noise"], r["seed"])) + sorted(RUNS_R, key=lambda r: r["noise"]):
     b = best_physical(r)
     label = r["dataset"] + (" + r" if r.get("inputs", "").endswith(" r") else "")
     rows.append(f"| {label} | {r['noise']:g} | {r['seed']} | `{b['equation'] if b else '-'}` | {b['complexity'] if b else '-'} | "
-                f"{b['matches'] if b else '-'} | {b['rho_new_orbits']:.1e} | {b['rho_later_times']:.1e} | "
+                f"{b['matches'] if b else '-'} | {drift(b, 'rho_new_orbits')} | {drift(b, 'rho_later_times')} | "
                 f"{r['polynomial']['rho_new_orbits']:.1e} | {r['seconds']:.0f} |")
 table = ("| data | noise | seed | selected candidate (knee of the front) | complexity | identified as | drift (new orbits) | "
          "drift (later times) | polynomial drift | search s |\n|---|---|---|---|---|---|---|---|---|---|\n" + "\n".join(rows))
-(ROOT / "results/table.md").write_text(table)
+(TABLES / "table.md").write_text(table)
 stab = defaultdict(list)
 for r in RUNS:
     b = best_physical(r)
     stab[(r["dataset"], r["noise"])].append(b["matches"] if b else "-")
-(ROOT / "results/stability.json").write_text(json.dumps({f"{k[0]}@{k[1]}": v for k, v in stab.items()}, indent=1))
+(TABLES / "stability.json").write_text(json.dumps({f"{k[0]}@{k[1]}": v for k, v in stab.items()}, indent=1))
 print(table)

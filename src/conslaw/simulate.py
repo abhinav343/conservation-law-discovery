@@ -29,6 +29,7 @@ the columns of X.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from operator import index
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -38,9 +39,16 @@ FOUR_PI2 = 4 * np.pi ** 2
 
 @dataclass
 class OrbitSet:
+    """Container for simulated two-body orbit data.
+
+    X is an (N, 5) array of 2D states (x, y, vx, vy, mu) or (N, 7) array of 3D states (x, y, z, vx, vy, vz, mu),
+    with positions in AU, velocities in AU/yr, and mu = GM = 4pi^2 AU^3/yr^2 for 1 solar mass.
+    orbit is an (N,) integer array of orbit IDs.
+    t is an (N,) float array of sample times in units of each orbit's period.
+    period is an (n_orbits,) float array of orbital periods in years."""
     X: np.ndarray        # columns: x, y, vx, vy, mu, or x, y, z, vx, vy, vz, mu with dim=3
     orbit: np.ndarray    # orbit index of each sample
-    t: np.ndarray        # time of each sample (yr)
+    t: np.ndarray        # time of each sample in units of the orbit's period
     period: np.ndarray   # orbital period per orbit (yr)
 
     @property
@@ -87,13 +95,47 @@ def _random_plane(rng) -> np.ndarray:
     return np.array([[np.cos(node), -ci * np.sin(node)], [np.sin(node), ci * np.cos(node)], [0.0, si]])
 
 
+def validate_noise(noise: float) -> None:
+    if not np.isfinite(noise) or noise < 0:
+        raise ValueError(f"noise must be finite and non-negative, got {noise!r}")
+
+
 def simulate(n_orbits: int = 40, samples: int = 60, noise: float = 0.0, seed: int = 0,
              a_range=(0.5, 5.0), e_range=(0.0, 0.8), m_range=(1.0, 1.0), periods: float = 2.0,
              dim: int = 2, precession: float = 0.0) -> OrbitSet:
-    """Random orbits, observed at random times. dim=3 tilts each orbit's plane at random and integrates the
-    motion in 3D; dim=2 draws the same random numbers as before the option existed, so stored results still
-    match their seeds. precession is the strength k (AU^2) of the extra 1/r^3 term that makes the ellipses turn
-    (see the top of this file); it draws no random numbers, and a, e and the period describe the orbit without it."""
+    """Random orbits, observed at random times.
+
+    n_orbits: number of orbits to simulate (default 40).
+    samples: number of sample points per orbit (default 60).
+    noise: Gaussian noise scale as a fraction of median position |r| (AU) and velocity |v| (AU/yr) (default 0.0).
+    seed: random seed for reproducibility (default 0).
+    a_range: (min, max) semi-major axis in AU (default (0.5, 5.0)).
+    e_range: (min, max) orbital eccentricity (default (0.0, 0.8)).
+    m_range: (min, max) central mass in solar masses (default (1.0, 1.0)), scaling mu = GM = 4pi^2 * m (AU^3/yr^2).
+    periods: observation duration for each orbit in units of its orbital period (default 2.0).
+    dim: 2 for planar motion, 3 to tilt each orbit's plane at random in 3D (default 2).
+    precession: strength k (AU^2) of the extra 1/r^3 term that makes the ellipses turn, see the top of this file
+        (default 0.0). It draws no random numbers, and a, e and the period describe the orbit without it.
+
+    Returns an OrbitSet containing N = n_orbits * samples total samples. X has shape (N, 5) for dim=2
+    (x, y, vx, vy, mu) or (N, 7) for dim=3 (x, y, z, vx, vy, vz, mu). Positions are in AU, velocities in AU/yr."""
+    for name, count in (("n_orbits", n_orbits), ("samples", samples)):
+        try:
+            valid_count = index(count) >= 1
+        except TypeError:
+            valid_count = False
+        if not valid_count:
+            raise ValueError(f"{name} must be an integer >= 1, got {count!r}")
+    if not 0 < periods < np.inf:
+        raise ValueError(f"periods must be finite and positive, got {periods!r}")
+    for name, bounds in (("a_range", a_range), ("m_range", m_range)):
+        low, high = bounds
+        if not 0 < low <= high < np.inf:
+            raise ValueError(f"{name} must have finite bounds with 0 < min <= max, got {bounds!r}")
+    low, high = e_range
+    if not 0 <= low <= high < 1:
+        raise ValueError(f"e_range must satisfy 0 <= min <= max < 1, got {e_range!r}")
+    validate_noise(noise)
     if dim not in (2, 3):
         raise ValueError(f"dim must be 2 or 3, not {dim!r}")
     if not 0 <= precession < np.inf:
@@ -137,14 +179,24 @@ def _length(v):
 
 
 def true_invariants(X, precession: float = 0.0):
-    """Energy and angular momentum of each state in X. 3D states (7 columns) give one entry per component of L.
-    Pass the precession that the orbits were simulated with: the energy needs the matching extra term."""
+    """Energy, angular momentum and the Runge-Lenz vector of each state in X.
+
+    In 2D, L is the signed component normal to the plane and A lies in the plane.
+    In 3D we return all three components of L and A = v x L - mu r/|r|.
+    Pass the precession that the orbits were simulated with: the energy needs the matching extra term. The
+    Runge-Lenz vector is returned without a correction, because it isn't conserved on such orbits.
+    """
     if X.shape[1] == 7:
         r, v, mu = X[:, :3], X[:, 3:6], X[:, 6]
-        L, d = np.cross(r, v), _length(r)
-        return {"energy": 0.5 * np.sum(v ** 2, axis=1) - mu / d - precession * mu / d ** 3,
-                "angular_momentum_x": L[:, 0], "angular_momentum_y": L[:, 1], "angular_momentum_z": L[:, 2]}
+        L = np.cross(r, v)
+        d = _length(r)
+        mu_over_r = mu / d
+        A = np.cross(v, L) - mu_over_r[:, None] * r
+        return {"energy": 0.5 * np.sum(v ** 2, axis=1) - mu_over_r - precession * mu / d ** 3,
+                "angular_momentum_x": L[:, 0], "angular_momentum_y": L[:, 1], "angular_momentum_z": L[:, 2],
+                "runge_lenz_x": A[:, 0], "runge_lenz_y": A[:, 1], "runge_lenz_z": A[:, 2]}
     x, y, vx, vy, mu = X.T
-    d = np.hypot(x, y)
-    return {"energy": 0.5 * (vx ** 2 + vy ** 2) - mu / d - precession * mu / d ** 3,
-            "angular_momentum": x * vy - y * vx}
+    r = np.hypot(x, y)
+    L = x * vy - y * vx
+    return {"energy": 0.5 * (vx ** 2 + vy ** 2) - mu / r - precession * mu / r ** 3, "angular_momentum": L,
+            "runge_lenz_x": vy * L - mu * x / r, "runge_lenz_y": -vx * L - mu * y / r}
