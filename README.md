@@ -159,6 +159,7 @@ python scripts/run_search.py --datasets B --noise 0 0.001 0.01 0.03 --stability-
 python scripts/relabel.py               # identification labels with the current classifier
 python scripts/add_saturation.py        # how far each stored candidate squashes its values (new runs have it already)
 python scripts/check_runge_lenz.py      # dataset B candidates against the Runge-Lenz vector
+python scripts/check_drift_interval.py  # how often a 95% interval for the drift contains the drift of a very large set
 python scripts/figures.py               # figures/ and results/table.md
 ```
 
@@ -167,7 +168,7 @@ python scripts/figures.py               # figures/ and results/table.md
 ```
 src/conslaw/   simulate.py (orbits), invariance.py (drift score, Python and Julia), symbolic.py (parsing, units,
                identification), selection.py (knee of the Pareto front), baselines.py (polynomial invariant)
-scripts/       run_search.py, relabel.py, add_saturation.py, check_runge_lenz.py, figures.py
+scripts/       run_search.py, relabel.py, add_saturation.py, check_runge_lenz.py, check_drift_interval.py, figures.py
 results/       runs.json, runs_with_r.json (every candidate with its scores), runge_lenz_check.json, table.md, logs
 ```
 

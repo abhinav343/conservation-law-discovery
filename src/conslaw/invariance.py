@@ -33,6 +33,57 @@ def drift_ratio(f_fn, X: np.ndarray, orbit: np.ndarray) -> float:
     return float(within / len(f) / tot)
 
 
+def drift_interval(f_fn, X: np.ndarray, orbit: np.ndarray, level: float = 0.95, draws: int = 2000,
+                   seed: int = 0) -> tuple[float, float]:
+    """Low and high end of a bootstrap interval for drift_ratio(f_fn, X, orbit).
+
+    The score depends on which orbits were drawn, so whole orbits are drawn again with replacement. Samples of one
+    orbit belong together: drawing single samples would treat them as independent and give a far too narrow
+    interval. An orbit that is drawn twice counts as two orbits. The ends are percentiles of the draws.
+
+    It is somewhat too narrow. With 40 or 200 orbits at 1% noise, a 95% interval contains the drift of a very large
+    set in about 95% of the cases for angular momentum, but only in about 90% for energy, where most misses are too
+    low. A few very eccentric orbits carry much of the energy's drift, and a set that lacks them can't show that.
+    scripts/check_drift_interval.py measures this.
+
+    Returns (inf, inf) where drift_ratio gives inf."""
+    if not 0 < level < 1:
+        raise ValueError(f"level must be between 0 and 1, got {level!r}")
+    if draws < 1:
+        raise ValueError(f"draws must be at least 1, got {draws!r}")
+    if not np.isfinite(drift_ratio(f_fn, X, orbit)):
+        return np.inf, np.inf
+    f = np.asarray(f_fn(X), dtype=float)
+    n, mean, ss = _orbit_statistics(f, orbit)
+    k = len(n)
+    times = np.random.default_rng(seed).multinomial(k, np.full(k, 1 / k), size=draws)
+    drifts = np.sort(_drift_from_statistics(times, n, mean, ss))
+    tail = (1 - level) / 2
+    # No interpolation: a draw that happens to be constant gives inf, and inf - inf is not a number.
+    return float(drifts[int(np.floor(tail * (draws - 1)))]), float(drifts[int(np.ceil((1 - tail) * (draws - 1)))])
+
+
+def _orbit_statistics(f, orbit):
+    """Number of samples, mean and sum of squares around the mean, per orbit. The drift needs nothing else."""
+    _, idx = np.unique(orbit, return_inverse=True)
+    n = np.bincount(idx)
+    mean = np.bincount(idx, f) / n
+    return n, mean, np.bincount(idx, (f - mean[idx]) ** 2)
+
+
+def _drift_from_statistics(times, n, mean, ss):
+    """drift_ratio of sets in which orbit j occurs times[i, j] times, one value per row of times."""
+    N = times @ n
+    centre = mean.mean()                       # subtracted first, so that a large offset costs no digits
+    d = mean - centre
+    within = times @ ss
+    offset = times @ (n * d) / N
+    tot = (within + times @ (n * d ** 2)) / N - offset ** 2
+    square = tot + (centre + offset) ** 2      # mean of f^2, for the same test for constants as in drift_ratio
+    constant = ~np.isfinite(tot) | (tot <= 1e-20 * np.maximum(1.0, square))
+    return np.where(constant, np.inf, within / N / np.where(constant, 1.0, tot))
+
+
 def saturation(f_fn, X: np.ndarray, bins: int = 100) -> float | None:
     """How far f squashes its values onto a few levels: 1 for a constant, near 0 for well-spread values.
 
